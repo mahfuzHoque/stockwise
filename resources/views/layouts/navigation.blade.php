@@ -15,6 +15,16 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
+                    @if (Auth::user()->canViewSuppliers())
+                        <x-nav-link :href="route('suppliers.index')" :active="request()->routeIs('suppliers.*')">
+                            {{ __('Suppliers') }}
+                        </x-nav-link>
+                    @endif
+                    @if (Auth::user()->canViewBudgets())
+                        <x-nav-link :href="route('budgets.index')" :active="request()->routeIs('budgets.*', 'approval-thresholds.*')">
+                            {{ __('Budgets') }}
+                        </x-nav-link>
+                    @endif
                 </div>
             </div>
 
@@ -70,6 +80,16 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
+            @if (Auth::user()->canViewSuppliers())
+                <x-responsive-nav-link :href="route('suppliers.index')" :active="request()->routeIs('suppliers.*')">
+                    {{ __('Suppliers') }}
+                </x-responsive-nav-link>
+            @endif
+            @if (Auth::user()->canViewBudgets())
+                <x-responsive-nav-link :href="route('budgets.index')" :active="request()->routeIs('budgets.*', 'approval-thresholds.*')">
+                    {{ __('Budgets') }}
+                </x-responsive-nav-link>
+            @endif
         </div>
 
         <!-- Responsive Settings Options -->
