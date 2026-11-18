@@ -36,4 +36,6 @@ Route::patch('/products/{product}/deactivate', [ProductController::class, 'deact
 
 });
 
+require __DIR__.'/procurement.php';
+
 require __DIR__.'/auth.php';

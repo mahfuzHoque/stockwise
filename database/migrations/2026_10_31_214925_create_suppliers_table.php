@@ -11,19 +11,14 @@ return new class extends Migration
     {
         Schema::create('suppliers', function (Blueprint $table) {
             $table->id();
-
-            $table->string('supplier_code', 50)->unique();
-            $table->string('name', 150);
-            $table->string('contact_person', 150)->nullable();
-            $table->string('email', 150)->nullable();
-            $table->string('phone', 30)->nullable();
+            $table->string('name')->unique();
+            $table->string('contact_person');
+            $table->string('email');
+            $table->string('phone', 50);
             $table->text('address')->nullable();
-            $table->string('tax_number', 100)->nullable();
-
-            $table->enum('status', ['active', 'inactive'])
-                ->default('active')
-                ->index();
-
+            $table->string('payment_terms')->nullable();
+            $table->unsignedInteger('lead_time_days')->default(0);
+            $table->string('status', 20)->default('active')->index(); // active | inactive
             $table->timestamps();
         });
     }
