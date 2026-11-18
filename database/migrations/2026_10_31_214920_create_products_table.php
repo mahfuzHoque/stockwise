@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Database\Migrations\Migration;
@@ -13,11 +14,27 @@ return new class extends Migration
     {
         Schema::create('products', function (Blueprint $table) {
             $table->id();
-            $table->string('sku')->unique();
-            $table->string('name');
+
+            // Product identification
+            $table->string('sku', 100)->unique();
+            $table->string('name', 150);
             $table->text('description')->nullable();
+
+            // Product classification
+            $table->string('category', 100)->index();
+            $table->string('unit_of_measure', 50);
+
+            // Inventory configuration
             $table->decimal('unit_cost', 12, 4)->default(0);
-            $table->integer('minimum_stock_level')->default(0);
+            $table->unsignedInteger('minimum_stock_level')->default(0);
+
+            // Product lifecycle
+            $table->enum('status', [
+                'active',
+                'inactive',
+                'discontinued',
+            ])->default('active')->index();
+
             $table->timestamps();
         });
     }
