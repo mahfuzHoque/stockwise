@@ -15,13 +15,12 @@ return new class extends Migration
             $table->id();
             $table->foreignId('product_id')->constrained()->cascadeOnDelete();
             $table->foreignId('warehouse_id')->constrained()->cascadeOnDelete();
-            $table->enum('transaction_type', ['INBOUND', 'OUTBOUND', 'ADJUSTMENT', 'TRANSFER']);
-            $table->decimal('quantity', 12, 4); // Positive for IN, Negative or tracked by type for OUT
-            $table->decimal('unit_cost', 12, 4);
-            $table->string('reference_type')->nullable(); // e.g., PurchaseOrder, Adjustment
-            $table->unsignedBigInteger('reference_id')->nullable();
-            $table->unsignedBigInteger('user_id')->nullable(); // Who performed the action
-            $table->timestamp('recorded_at');
+            $table->foreignId('location_id')->nullable()->constrained()->nullOnDelete();
+            $table->string('type'); 
+            $table->decimal('quantity', 12, 4);
+            $table->string('reference_document')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->text('notes')->nullable();
             $table->timestamps();
         });
     }

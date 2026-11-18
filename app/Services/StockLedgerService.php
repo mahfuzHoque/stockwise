@@ -1,52 +1,38 @@
 <?php
 
-namespace App\Models;
+namespace App\Services;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use App\Models\StockLedger;
+use Illuminate\Support\Facades\DB;
 
-class StockLedger extends Model
+class StockLedgerService
 {
-    use HasFactory;
-
-    protected $fillable = [
-        'product_id',
-        'warehouse_id',
-        'location_id',
-        'type', // Receipt, Issue, Transfer-Out, Transfer-In, Adjustment
-        'quantity',
-        'reference_document',
-        'user_id',
-        'notes',
-    ];
-
-    // Disable updating and deleting to enforce strict append-only ledger rules
-    public static function boot()
+    /**
+     * Post a new immutable entry to the stock ledger.
+     */
+    public static function postEntry(array $data)
     {
-        parent::boot();
-
-        static::updating(function ($model) {
-            throw new \Exception('Stock ledger entries are immutable and cannot be updated.');
-        });
-
-        static::deleting(function ($model) {
-            throw new \Exception('Stock ledger entries are immutable and cannot be deleted.');
+        return DB::transaction(function () use ($data) {
+            return StockLedger::create([
+                'product_id' => $data['product_id'],
+                'warehouse_id' => $data['warehouse_id'],
+                'location_id' => $data['location_id'] ?? null,
+                'type' => $data['type'], // Receipt, Issue, Transfer-Out, Transfer-In, Adjustment
+                'quantity' => $data['quantity'], // Positive for additions, negative or signed depending on type
+                'reference_document' => $data['reference_document'] ?? null,
+                'user_id' => auth()->id() ?? $data['user_id'] ?? null,
+                'notes' => $data['notes'] ?? null,
+            ]);
         });
     }
 
-    public function product(): BelongsTo
+    /**
+     * Calculate current stock on hand for a product in a warehouse.
+     */
+    public static function getStockOnHand($productId, $warehouseId)
     {
-        return $this->belongsTo(Product::class);
-    }
-
-    public function warehouse(): BelongsTo
-    {
-        return $this->belongsTo(Warehouse::class);
-    }
-
-    public function user(): BelongsTo
-    {
-        return $this->belongsTo(User::class);
+        return StockLedger::where('product_id', $productId)
+            ->where('warehouse_id', $warehouseId)
+            ->sum('quantity');
     }
 }
