@@ -32,9 +32,15 @@ class SupplierManagementTest extends TestCase
         ], $overrides);
     }
 
-    private function product(string $sku = 'P-1', string $status = 'active'): Product
+        private function product(string $sku = 'P-1', string $status = 'active'): Product
     {
-        return Product::unguarded(fn () => Product::create(['sku' => $sku, 'name' => "Product $sku", 'status' => $status]));
+        return Product::unguarded(fn () => Product::create([
+            'sku' => $sku,
+            'name' => "Product $sku",
+            'category' => 'Test Category',
+            'unit_of_measure' => 'pcs',
+            'status' => $status,
+        ]));
     }
 
     // ---------- access ----------
