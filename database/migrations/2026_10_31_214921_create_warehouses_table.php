@@ -13,10 +13,9 @@ return new class extends Migration
     {
         Schema::create('warehouses', function (Blueprint $table) {
             $table->id();
-            $table->string('code')->unique(); // e.g., WH-CENTRAL
-            $table->string('name');
-            $table->text('location')->nullable();
-            $table->boolean('is_active')->default(true);
+            $table->string('name')->unique();
+            $table->string('code')->unique();
+            $table->string('status')->default('Active'); // Active, Inactive, Discontinued
             $table->timestamps();
         });
     }
