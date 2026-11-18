@@ -21,6 +21,11 @@
                     {{ session('success') }}
                 </div>
             @endif
+@if (session('error'))
+    <div class="mb-4 p-4 bg-red-100 text-red-800 rounded-md">
+        {{ session('error') }}
+    </div>
+@endif
 
             @if ($errors->any())
                 <div class="mb-4 p-4 bg-red-100 text-red-800 rounded-md">
@@ -133,19 +138,33 @@
                                         </a>
 
                                         @if ($product->status === 'active')
-                                            <form method="POST"
-                                                  action="{{ route('products.deactivate', $product) }}"
-                                                  class="inline"
-                                                  onsubmit="return confirm('Are you sure you want to deactivate this product?')">
-                                                @csrf
-                                                @method('PATCH')
+    <form method="POST"
+          action="{{ route('products.deactivate', $product) }}"
+          class="inline"
+          onsubmit="return confirm('Are you sure you want to deactivate this product?')">
+        @csrf
+        @method('PATCH')
 
-                                                <button type="submit"
-                                                        class="text-red-600 hover:text-red-900">
-                                                    Deactivate
-                                                </button>
-                                            </form>
-                                        @endif
+        <button type="submit"
+                class="text-red-600 hover:text-red-900">
+            Deactivate
+        </button>
+    </form>
+
+@elseif ($product->status === 'inactive')
+    <form method="POST"
+          action="{{ route('products.activate', $product) }}"
+          class="inline"
+          onsubmit="return confirm('Are you sure you want to activate this product?')">
+        @csrf
+        @method('PATCH')
+
+        <button type="submit"
+                class="text-green-600 hover:text-green-900">
+            Activate
+        </button>
+    </form>
+@endif
                                     </td>
                                 </tr>
                             @empty

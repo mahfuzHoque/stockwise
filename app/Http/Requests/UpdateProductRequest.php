@@ -2,28 +2,49 @@
 
 namespace App\Http\Requests;
 
-use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateProductRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
-        return false;
+        return $this->user() !== null;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
+        $product = $this->route('product');
+
         return [
-            //
+            'sku' => [
+                'required',
+                'string',
+                'max:100',
+                'regex:/^[A-Za-z0-9._-]+$/',
+                Rule::unique('products', 'sku')->ignore($product),
+            ],
+
+            'name' => ['required', 'string', 'max:150'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'category' => ['required', 'string', 'max:100'],
+            'unit_of_measure' => ['required', 'string', 'max:50'],
+            'unit_cost' => [
+                'required',
+                'numeric',
+                'min:0',
+                'max:99999999.9999',
+            ],
+            'minimum_stock_level' => ['required', 'integer', 'min:0'],
+
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'sku.regex' => 'SKU may contain only letters, numbers, dots, underscores, and hyphens.',
+            'sku.unique' => 'This SKU already exists.',
         ];
     }
 }

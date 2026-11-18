@@ -60,6 +60,7 @@
         <x-input-error :messages="$errors->get('minimum_stock_level')" class="mt-2" />
     </div>
 
+    @if (!isset($product) || !$product->exists)
     <div>
         <x-input-label for="status" value="Status" />
         <select id="status" name="status"
@@ -67,13 +68,14 @@
             required>
             @foreach (['active', 'inactive', 'discontinued'] as $status)
                 <option value="{{ $status }}"
-                    @selected(old('status', $product?->status ?? 'active') === $status)>
+                    @selected(old('status', 'active') === $status)>
                     {{ ucfirst($status) }}
                 </option>
             @endforeach
         </select>
         <x-input-error :messages="$errors->get('status')" class="mt-2" />
     </div>
+@endif
 
     <div class="md:col-span-2">
         <x-input-label for="description" value="Description" />
