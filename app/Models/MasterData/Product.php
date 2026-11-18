@@ -2,9 +2,69 @@
 
 namespace App\Models\MasterData;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Product extends Model
 {
-    //
+    public const STATUS_ACTIVE = 'active';
+
+    public const STATUS_INACTIVE = 'inactive';
+
+    public const STATUS_DISCONTINUED = 'discontinued';
+
+    protected $fillable = [
+        'sku',
+        'name',
+        'description',
+        'category',
+        'unit_of_measure',
+        'unit_cost',
+        'minimum_stock_level',
+        'status',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'unit_cost' => 'decimal:4',
+            'minimum_stock_level' => 'integer',
+        ];
+    }
+
+    /**
+     * Scope: retrieve active products only.
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where('status', self::STATUS_ACTIVE);
+    }
+
+    /**
+     * Scope: retrieve products by category.
+     */
+    public function scopeByCategory(
+        Builder $query,
+        string $category
+    ): Builder {
+        return $query->where('category', $category);
+    }
+
+    /**
+     * Check whether the product is active.
+     */
+    public function isActive(): bool
+    {
+        return $this->status === self::STATUS_ACTIVE;
+    }
+
+    /**
+     * Deactivate the product without deleting its history.
+     */
+    public function deactivate(): bool
+    {
+        $this->status = self::STATUS_INACTIVE;
+
+        return $this->save();
+    }
 }
