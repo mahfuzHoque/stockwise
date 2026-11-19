@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Inventory\Batch;
 use App\Models\MasterData\Product;
 use App\Models\MasterData\Warehouse;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -68,23 +69,53 @@ class BatchController extends Controller
         $batch->status = $batch->computeStatus();   // near-expiry/expired flagged on entry
         $batch->save();
 
+        AuditLogger::log(
+            'inventory', 'batch_recorded', $batch,
+            null,
+            [
+                'lot_number'  => $batch->lot_number,
+                'expiry_date' => $batch->expiry_date?->format('Y-m-d'),
+                'quantity'    => rtrim(rtrim((string) $batch->quantity_received, '0'), '.'),
+                'status'      => $batch->status,
+            ],
+            "Batch {$batch->lot_number} recorded",
+            $batch->lot_number,
+        );
+
         return redirect()->route('batches.index')
             ->with('status', "Batch {$batch->lot_number} recorded.");
     }
 
     public function quarantine(Batch $batch): RedirectResponse
     {
+        $old = $batch->status;
         $batch->update(['status' => Batch::STATUS_QUARANTINED]);
+
+        AuditLogger::log(
+            'inventory', 'batch_quarantined', $batch,
+            ['status' => $old], ['status' => $batch->status],
+            "Batch {$batch->lot_number} quarantined",
+            $batch->lot_number,
+        );
 
         return back()->with('status', "Batch {$batch->lot_number} quarantined.");
     }
 
     public function release(Batch $batch): RedirectResponse
     {
+        $old = $batch->status;
+
         // Leaving quarantine: fall back to the status its expiry date implies.
         $batch->status = Batch::STATUS_ACTIVE;
         $batch->status = $batch->computeStatus();
         $batch->save();
+
+        AuditLogger::log(
+            'inventory', 'batch_released', $batch,
+            ['status' => $old], ['status' => $batch->status],
+            "Batch {$batch->lot_number} released from quarantine",
+            $batch->lot_number,
+        );
 
         return back()->with('status', "Batch {$batch->lot_number} released from quarantine.");
     }

@@ -53,8 +53,7 @@
                             <th class="px-4 py-3">Action</th>
                             <th class="px-4 py-3">Document</th>
                             <th class="px-4 py-3">Description</th>
-                            <th class="px-4 py-3">Before</th>
-                            <th class="px-4 py-3">After</th>
+                            <th class="px-4 py-3">Changes</th>  
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-gray-100">
@@ -66,12 +65,39 @@
                                 <td class="px-4 py-3">{{ $log->action }}</td>
                                 <td class="px-4 py-3">{{ $log->document_ref ?? '-' }}</td>
                                 <td class="px-4 py-3">{{ $log->description ?? '-' }}</td>
-                                <td class="px-4 py-3"><pre class="text-xs whitespace-pre-wrap">{{ $log->old_values ? json_encode($log->old_values, JSON_PRETTY_PRINT) : '-' }}</pre></td>
-                                <td class="px-4 py-3"><pre class="text-xs whitespace-pre-wrap">{{ $log->new_values ? json_encode($log->new_values, JSON_PRETTY_PRINT) : '-' }}</pre></td>
+                                
+                                
+                                
+                                <td class="px-4 py-3 text-xs">
+                                    @php
+                                        $old = $log->old_values ?? [];
+                                        $new = $log->new_values ?? [];
+                                        $keys = array_unique(array_merge(array_keys($old), array_keys($new)));
+                                        $fmt = fn ($v) => is_bool($v) ? ($v ? 'yes' : 'no') : (is_scalar($v) ? $v : ($v === null ? '-' : json_encode($v)));
+                                    @endphp
+                                    @forelse ($keys as $k)
+                                        <div>
+                                            <span class="text-gray-500">{{ str_replace('_', ' ', $k) }}:</span>
+                                            @if (array_key_exists($k, $old) && array_key_exists($k, $new))
+                                                {{ $fmt($old[$k]) }} &rarr; <span class="font-medium">{{ $fmt($new[$k]) }}</span>
+                                            @elseif (array_key_exists($k, $new))
+                                                <span class="font-medium">{{ $fmt($new[$k]) }}</span>
+                                            @else
+                                                {{ $fmt($old[$k]) }}
+                                            @endif
+                                        </div>
+                                    @empty
+                                        -
+                                    @endforelse
+                                </td>
+
+
+
+
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="px-4 py-6 text-center text-gray-500">No audit entries found.</td>
+                                <td colspan="7" class="px-4 py-6 text-center text-gray-500">No audit entries found.</td>
                             </tr>
                         @endforelse
                     </tbody>
