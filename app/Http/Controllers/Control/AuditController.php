@@ -33,6 +33,6 @@ class AuditController extends Controller
      */
     private function authorizeView(): void
     {
-        abort_unless(auth()->check(), 403);
+        abort_unless(auth()->user()?->hasRole('admin', 'auditor'), 403);
     }
 }
