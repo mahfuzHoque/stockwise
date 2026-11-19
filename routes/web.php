@@ -75,6 +75,8 @@ Route::patch('/transfers/{transfer}/cancel', [TransferController::class, 'cancel
 
 });
 
+require __DIR__.'/batches.php';
+
 require __DIR__.'/procurement.php';
 
 require __DIR__.'/auth.php';
