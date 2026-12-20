@@ -7,6 +7,7 @@ use App\Models\Inventory\StockBalance;
 use App\Models\Inventory\StockLedger;
 use App\Models\MasterData\Product;
 use App\Models\MasterData\Warehouse;
+use App\Services\LedgerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,6 +16,8 @@ use Illuminate\View\View;
 
 class WarehouseController extends Controller
 {
+    public function __construct(private readonly LedgerService $ledgerService) {}
+
     public function index(): View
     {
         $warehouses = Warehouse::withCount('stockBalances')
@@ -119,38 +122,24 @@ class WarehouseController extends Controller
                 ]);
             }
 
-            $balance = StockBalance::where('warehouse_id', $lockedWarehouse->id)
-                ->where('product_id', $product->id)
-                ->lockForUpdate()
-                ->first();
-
-            if (!$balance) {
-                $balance = StockBalance::create([
-                    'warehouse_id' => $lockedWarehouse->id,
-                    'product_id' => $product->id,
-                    'on_hand' => 0,
-                    'reserved' => 0,
-                    'allocated' => 0,
-                ]);
-            }
-
-            $quantity = (float) $validated['quantity'];
-            $unitCost = (float) ($validated['unit_cost'] ?? $product->unit_cost);
-
-            $balance->on_hand = (float) $balance->on_hand + $quantity;
-            $balance->save();
-
-            StockLedger::create([
-                'product_id' => $product->id,
-                'warehouse_id' => $lockedWarehouse->id,
-                'transaction_type' => StockLedger::TYPE_INBOUND,
-                'quantity' => $quantity,
-                'unit_cost' => $unitCost,
-                'reference_type' => 'opening_stock',
-                'reference_id' => null,
-                'user_id' => $request->user()->id,
-                'recorded_at' => now(),
-            ]);
+            // LedgerService posts the ledger row AND creates/increments
+            // StockBalance.on_hand for us - no manual balance write needed
+            // here any more (see Feature 3 integration notes).
+            //
+            // NOTE: Feature 3's ledger schema has no unit_cost column, so
+            // the optional unit cost entered on this form is no longer
+            // persisted onto the ledger row (it previously was). If cost
+            // tracking on stock movements matters, extend
+            // LedgerService::post() to accept and store it.
+            $this->ledgerService->post(
+                productId: $product->id,
+                warehouseId: $lockedWarehouse->id,
+                type: StockLedger::TYPE_RECEIPT,
+                quantity: (int) round((float) $validated['quantity']),
+                referenceType: 'opening_stock',
+                referenceId: null,
+                userId: $request->user()->id,
+            );
         });
 
         return redirect()
