@@ -25,9 +25,12 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->call([
-            RoleUserSeeder::class,   // one demo user per role
-            SupplierSeeder::class,   // Feature 7
-            BudgetSeeder::class,     // Feature 22
+            RoleUserSeeder::class,         // one demo user per role
+            SupplierSeeder::class,         // Feature 7 (also creates demo products)
+            WarehouseSeeder::class,        // prerequisite for the two seeders below (was missing)
+            StockLedgerSeeder::class,      // Feature 3
+            ReorderRuleAlertSeeder::class, // Feature 5 (must run after StockLedgerSeeder)
+            BudgetSeeder::class,           // Feature 22
         ]);
     }
 }
