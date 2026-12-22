@@ -84,4 +84,28 @@ class User extends Authenticatable
     {
         return $this->hasRole(Role::Admin, Role::Approver, Role::ProcurementOfficer, Role::Auditor);
     }
+
+    /** Feature 3: post manual ledger entries and reversals. */
+    public function canManageLedger(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::WarehouseStaff);
+    }
+
+    /** Feature 3: view ledger entries and stock on hand (read-only). */
+    public function canViewLedger(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::WarehouseStaff, Role::Auditor, Role::Approver);
+    }
+
+    /** Feature 5: create/edit reorder (minimum stock) rules. */
+    public function canManageAlerts(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::WarehouseStaff, Role::ProcurementOfficer);
+    }
+
+    /** Feature 5: view alerts and reorder rules (read-only). */
+    public function canViewAlerts(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::WarehouseStaff, Role::ProcurementOfficer, Role::Auditor);
+    }
 }

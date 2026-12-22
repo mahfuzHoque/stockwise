@@ -9,6 +9,7 @@ use App\Models\Inventory\Transfer;
 use App\Models\Inventory\TransferItem;
 use App\Models\MasterData\Product;
 use App\Models\MasterData\Warehouse;
+use App\Services\LedgerService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,8 +17,29 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
+/**
+ * NOTE (Feature 3 integration): dispatch() and receive() used to write to
+ * stock_ledgers directly. dispatch() had a real bug - it stored the
+ * OUTBOUND row with a POSITIVE quantity, so summing the ledger would have
+ * counted outgoing stock as incoming (fixed for historic rows by the
+ * Feature 3 migration's data-remap step). Both methods now call
+ * LedgerService::post() instead, which posts the ledger row AND updates
+ * StockBalance.on_hand in one place, and also triggers Feature 5's
+ * low-stock evaluation automatically. The manual `$balance->on_hand = ...;
+ * $balance->save();` lines that used to sit next to these ledger writes
+ * have been removed - LedgerService owns that write now, so doing it twice
+ * here would double-count the movement.
+ *
+ * Ledger quantities are integers (Feature 3 spec), while transfer items
+ * here keep their original decimal(12,4) precision for backward
+ * compatibility with StockBalance. A transfer quantity with a fractional
+ * part is rounded to the nearest whole unit when posted to the ledger; see
+ * the Feature 3 write-up for why.
+ */
 class TransferController extends Controller
 {
+    public function __construct(private readonly LedgerService $ledgerService) {}
+
     public function index(): View
     {
         $transfers = Transfer::with([
@@ -249,28 +271,22 @@ if ($requested <= 0 || $requested % 10000 !== 0) {
                     ]);
                 }
 
-                $balance->on_hand = $this->fromUnits(
-                    $this->toUnits($balance->on_hand) - $requested
-                );
-
-                $balance->save();
-
                 $item->dispatched_quantity =
                     $item->requested_quantity;
 
                 $item->save();
 
-                StockLedger::create([
-                    'product_id' => $item->product_id,
-                    'warehouse_id' => $source->id,
-                    'transaction_type' => StockLedger::TYPE_OUTBOUND,
-                    'quantity' => $item->requested_quantity,
-                    'unit_cost' => $item->product->unit_cost,
-                    'reference_type' => 'transfer',
-                    'reference_id' => $lockedTransfer->id,
-                    'user_id' => $request->user()->id,
-                    'recorded_at' => now(),
-                ]);
+                // LedgerService posts the ledger row AND decrements
+                // StockBalance.on_hand for us (see class doc-block above).
+                $this->ledgerService->post(
+                    productId: $item->product_id,
+                    warehouseId: $source->id,
+                    type: StockLedger::TYPE_TRANSFER_OUT,
+                    quantity: -(int) round((float) $item->requested_quantity),
+                    referenceType: 'transfer',
+                    referenceId: $lockedTransfer->id,
+                    userId: $request->user()->id,
+                );
             }
 
             $lockedTransfer->status = Transfer::STATUS_IN_TRANSIT;
@@ -420,41 +436,18 @@ if ($requested <= 0 || $requested % 10000 !== 0) {
                 $item->save();
 
                 if ($accepted > 0) {
-                    $balance = StockBalance::where(
-                        'warehouse_id',
-                        $destination->id
-                    )
-                        ->where('product_id', $item->product_id)
-                        ->lockForUpdate()
-                        ->first();
-
-                    if (!$balance) {
-                        $balance = StockBalance::create([
-                            'warehouse_id' => $destination->id,
-                            'product_id' => $item->product_id,
-                            'on_hand' => 0,
-                            'reserved' => 0,
-                            'allocated' => 0,
-                        ]);
-                    }
-
-                    $balance->on_hand = $this->fromUnits(
-                        $this->toUnits($balance->on_hand) + $accepted
+                    // LedgerService posts the ledger row AND creates/
+                    // increments StockBalance.on_hand for us (see class
+                    // doc-block above) - no need to touch StockBalance here.
+                    $this->ledgerService->post(
+                        productId: $item->product_id,
+                        warehouseId: $destination->id,
+                        type: StockLedger::TYPE_TRANSFER_IN,
+                        quantity: (int) round($accepted / 10000),
+                        referenceType: 'transfer',
+                        referenceId: $lockedTransfer->id,
+                        userId: $request->user()->id,
                     );
-
-                    $balance->save();
-
-                    StockLedger::create([
-                        'product_id' => $item->product_id,
-                        'warehouse_id' => $destination->id,
-                        'transaction_type' => StockLedger::TYPE_INBOUND,
-                        'quantity' => $this->fromUnits($accepted),
-                        'unit_cost' => $item->product->unit_cost,
-                        'reference_type' => 'transfer',
-                        'reference_id' => $lockedTransfer->id,
-                        'user_id' => $request->user()->id,
-                        'recorded_at' => now(),
-                    ]);
                 }
             }
 
