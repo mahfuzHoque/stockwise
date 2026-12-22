@@ -280,7 +280,7 @@
                                                        name="items[{{ $index }}][received_quantity]"
                                                        min="0"
                                                        max="{{ number_format($remaining, 4, '.', '') }}"
-                                                       step="0.0001"
+                                                       step="1"
                                                        value="0"
                                                        required
                                                        class="w-32 rounded-md border-gray-300">
@@ -291,7 +291,7 @@
                                                        name="items[{{ $index }}][accepted_quantity]"
                                                        min="0"
                                                        max="{{ number_format($remaining, 4, '.', '') }}"
-                                                       step="0.0001"
+                                                       step="1"
                                                        value="0"
                                                        required
                                                        class="w-32 rounded-md border-gray-300">
