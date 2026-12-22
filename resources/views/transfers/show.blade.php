@@ -191,7 +191,7 @@
                 </div>
             </div>
 
-            @if ($transfer->status === 'draft')
+            @if ($transfer->status === 'draft' && auth()->user()->canManageLedger())
                 <div class="bg-white p-6 shadow-sm rounded-lg">
                     <h3 class="text-lg font-semibold mb-3">Dispatch Transfer</h3>
 
@@ -228,7 +228,7 @@
                 </div>
             @endif
 
-            @if (in_array($transfer->status, ['in_transit', 'partially_received'], true))
+            @if (in_array($transfer->status, ['in_transit', 'partially_received'], true) && auth()->user()->canManageLedger())
                 <div class="bg-white p-6 shadow-sm rounded-lg">
                     <h3 class="text-lg font-semibold mb-2">Receive Transfer</h3>
 

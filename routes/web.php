@@ -61,27 +61,28 @@ Route::get('/warehouses/{warehouse}', [WarehouseController::class, 'show'])
 
 Route::post('/warehouses/{warehouse}/opening-stock', [WarehouseController::class, 'addOpeningStock'])
     ->name('warehouses.opening-stock');
-// Warehouse Stock Transfer
-Route::get('/transfers', [TransferController::class, 'index'])
-    ->name('transfers.index');
+    // Warehouse Stock Transfer
+    Route::middleware('role:admin,warehouse_staff')->group(function () {
 
-Route::get('/transfers/create', [TransferController::class, 'create'])
-    ->name('transfers.create');
+        Route::resource('transfers', TransferController::class)
+            ->only(['create', 'store']);
 
-Route::post('/transfers', [TransferController::class, 'store'])
-    ->name('transfers.store');
+        Route::patch('/transfers/{transfer}/dispatch', [TransferController::class, 'dispatch'])
+            ->name('transfers.dispatch');
 
-Route::get('/transfers/{transfer}', [TransferController::class, 'show'])
-    ->name('transfers.show');
+        Route::patch('/transfers/{transfer}/receive', [TransferController::class, 'receive'])
+            ->name('transfers.receive');
 
-Route::patch('/transfers/{transfer}/dispatch', [TransferController::class, 'dispatch'])
-    ->name('transfers.dispatch');
+        Route::patch('/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])
+            ->name('transfers.cancel');
+    });
 
-Route::patch('/transfers/{transfer}/receive', [TransferController::class, 'receive'])
-    ->name('transfers.receive');
+    Route::middleware('role:admin,warehouse_staff,procurement_officer,approver,auditor')
+        ->group(function () {
 
-Route::patch('/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])
-    ->name('transfers.cancel');
+            Route::resource('transfers', TransferController::class)
+                ->only(['index', 'show']);
+        });
 
 });
 
