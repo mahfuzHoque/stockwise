@@ -132,7 +132,7 @@
                                 <th class="px-4 py-3 text-right text-xs uppercase">Dispatched</th>
                                 <th class="px-4 py-3 text-right text-xs uppercase">Received</th>
                                 <th class="px-4 py-3 text-right text-xs uppercase">Accepted</th>
-                                <th class="px-4 py-3 text-right text-xs uppercase">Rejected</th>
+                                <th class="px-4 py-3 text-left text-xs uppercase">Receipt status</th>
                                 @if ($transfer->status === 'draft')
                                     <th class="px-4 py-3 text-right text-xs uppercase">Available at Source</th>
                                 @endif
@@ -146,8 +146,8 @@
                                     $available = $balance
                                         ? $balance->availableQuantity()
                                         : 0;
-                                    $rejected = (float) $item->received_quantity
-                                        - (float) $item->accepted_quantity;
+                                    $outstanding = $item->outstandingQuantity();
+                                    $rejected = $item->rejectedQuantity();
                                 @endphp
 
                                 <tr>
@@ -175,8 +175,27 @@
                                         {{ number_format((float) $item->accepted_quantity, 4) }}
                                     </td>
 
-                                    <td class="px-4 py-4 text-sm text-right">
-                                        {{ number_format($rejected, 4) }}
+                                    <td class="px-4 py-4 text-sm">
+                                        @if (in_array($transfer->status, ['draft', 'cancelled'], true))
+                                            <span class="text-gray-500">—</span>
+                                        @elseif (in_array($transfer->status, ['dispatched', 'in_transit'], true))
+                                            <span class="text-gray-500">Awaiting receipt</span>
+                                        @elseif ($outstanding < 0 || $rejected < 0)
+                                            <span class="font-semibold text-red-700">Check quantities</span>
+                                        @elseif ($outstanding == 0 && $rejected == 0)
+                                            <span class="font-medium text-green-700">Fully accepted</span>
+                                        @else
+                                            @if ($outstanding > 0)
+                                                <p class="font-semibold text-yellow-800">{{ $outstanding }} outstanding</p>
+                                            @endif
+                                            @if ($rejected > 0)
+                                                <p class="font-semibold text-red-700">{{ $rejected }} rejected</p>
+                                            @endif
+                                        @endif
+
+                                        @if (filled($item->notes))
+                                            <p class="mt-1 max-w-xs whitespace-pre-line break-words text-xs text-gray-600">{{ $item->notes }}</p>
+                                        @endif
                                     </td>
 
                                     @if ($transfer->status === 'draft')
@@ -257,8 +276,7 @@
                                 <tbody class="divide-y divide-gray-200">
                                     @foreach ($transfer->items as $index => $item)
                                         @php
-                                            $remaining = (float) $item->dispatched_quantity
-                                                - (float) $item->received_quantity;
+                                            $remaining = $item->outstandingQuantity();
                                         @endphp
 
                                         <tr>
@@ -324,7 +342,7 @@
                 <div class="bg-white p-6 shadow-sm rounded-lg">
                     <p class="font-semibold">
                         {{ $transfer->status === 'received'
-                            ? 'This transfer has been fully received.'
+                            ? 'All dispatched units have been accounted for. Only accepted units were added to destination stock.'
                             : 'This transfer has been cancelled.' }}
                     </p>
                 </div>

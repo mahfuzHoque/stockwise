@@ -166,6 +166,40 @@ class WarehouseTransferTest extends TestCase
         $this->checkStock(4, 5);
     }
 
+    public function test_partial_receipt_flags_outstanding_and_rejected_units_separately(): void
+    {
+        $transfer = $this->draft();
+        $url = '/transfers/'.$transfer->id;
+        $this->patch("$url/dispatch")->assertSessionHasNoErrors();
+        $this->get($url)->assertOk()->assertSee('Awaiting receipt')->assertDontSee('6 outstanding');
+
+        $receipt = $this->receipt($transfer, '4', '3');
+        $receipt['items'][0]['notes'] = 'One damaged <box>';
+        $this->patch("$url/receive", $receipt)->assertSessionHasNoErrors();
+        $this->get($url)->assertOk()
+            ->assertSee('2 outstanding')->assertSee('1 rejected')
+            ->assertSee('One damaged <box>')->assertDontSee('One damaged <box>', false);
+
+        $this->patch("$url/receive", $this->receipt($transfer, '2', '2'))->assertSessionHasNoErrors();
+        $this->actingAs(User::factory()->create(['role' => Role::Auditor]));
+        $this->get($url)->assertOk()
+            ->assertDontSee('2 outstanding')->assertSee('1 rejected')
+            ->assertSee('One damaged <box>')->assertDontSee('Fully accepted');
+        $this->checkStock(4, 5);
+    }
+
+    public function test_full_acceptance_is_distinct_from_a_rejection(): void
+    {
+        $transfer = $this->draft();
+        $url = '/transfers/'.$transfer->id;
+        $this->get($url)->assertOk()->assertDontSee('Fully accepted');
+        $this->patch("$url/dispatch")->assertSessionHasNoErrors();
+        $this->patch("$url/receive", $this->receipt($transfer, '6', '6'))->assertSessionHasNoErrors();
+        $this->get($url)->assertOk()->assertSee('Fully accepted')
+            ->assertDontSee(' outstanding')->assertDontSee(' rejected');
+        $this->checkStock(4, 6);
+    }
+
     public function test_transfer_forms_use_whole_unit_steps(): void
     {
         $this->get('/transfers/create')->assertOk()
