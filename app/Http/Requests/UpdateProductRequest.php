@@ -26,6 +26,15 @@ class UpdateProductRequest extends FormRequest
             ],
 
             'name' => ['required', 'string', 'max:150'],
+            'status' => [
+                'sometimes',
+                'required',
+                Rule::in([
+                    'active',
+                    'inactive',
+                    'discontinued',
+                ]),
+            ],
             'description' => ['nullable', 'string', 'max:2000'],
             'category' => ['required', 'string', 'max:100'],
             'unit_of_measure' => ['required', 'string', 'max:50'],

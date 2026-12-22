@@ -18,25 +18,35 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-Route::get('/products', [ProductController::class, 'index'])
-    ->name('products.index');
+// Product viewing
+Route::middleware('role:admin,warehouse_staff,procurement_officer,approver,auditor')
+    ->group(function () {
+        Route::get('/products', [ProductController::class, 'index'])
+            ->name('products.index');
+    });
 
-Route::get('/products/create', [ProductController::class, 'create'])
-    ->name('products.create');
+// Product management
+Route::middleware('role:admin,warehouse_staff,procurement_officer')
+    ->group(function () {
 
-Route::post('/products', [ProductController::class, 'store'])
-    ->name('products.store');
+        Route::get('/products/create', [ProductController::class, 'create'])
+            ->name('products.create');
 
-Route::get('/products/{product}/edit', [ProductController::class, 'edit'])
-    ->name('products.edit');
+        Route::post('/products', [ProductController::class, 'store'])
+            ->name('products.store');
 
-Route::put('/products/{product}', [ProductController::class, 'update'])
-    ->name('products.update');
+        Route::get('/products/{product}/edit', [ProductController::class, 'edit'])
+            ->name('products.edit');
 
-Route::patch('/products/{product}/deactivate', [ProductController::class, 'deactivate'])
-    ->name('products.deactivate');
-Route::patch('/products/{product}/activate', [ProductController::class, 'activate'])
-    ->name('products.activate');
+        Route::put('/products/{product}', [ProductController::class, 'update'])
+            ->name('products.update');
+
+        Route::patch('/products/{product}/deactivate', [ProductController::class, 'deactivate'])
+            ->name('products.deactivate');
+
+        Route::patch('/products/{product}/activate', [ProductController::class, 'activate'])
+            ->name('products.activate');
+    });
 Route::get('/warehouses', [WarehouseController::class, 'index'])
     ->name('warehouses.index');
 

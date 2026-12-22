@@ -1,4 +1,3 @@
-
 <x-app-layout>
     <x-slot name="header">
         <div class="flex items-center justify-between">
@@ -6,10 +5,12 @@
                 Product Management
             </h2>
 
-            <a href="{{ route('products.create') }}"
-               class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
-                + Add Product
-            </a>
+            @if (auth()->user()->canManageProducts())
+                <a href="{{ route('products.create') }}"
+                   class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
+                    + Add Product
+                </a>
+            @endif
         </div>
     </x-slot>
 
@@ -132,6 +133,7 @@
                                     </td>
 
                                     <td class="px-6 py-4 text-sm whitespace-nowrap">
+                                        @if (auth()->user()->canManageProducts())
                                         <a href="{{ route('products.edit', $product) }}"
                                            class="text-indigo-600 hover:text-indigo-900 mr-3">
                                             Edit
@@ -165,7 +167,11 @@
         </button>
     </form>
 @endif
-                                    </td>
+
+@else
+    <span class="text-gray-500">Read Only</span>
+@endif
+</td>
                                 </tr>
                             @empty
                                 <tr>

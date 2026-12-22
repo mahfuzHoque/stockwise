@@ -9,7 +9,6 @@ use App\Models\MasterData\Product;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
-use Illuminate\Support\Facades\DB;
 
 class ProductController extends Controller
 {
@@ -73,24 +72,12 @@ class ProductController extends Controller
             ->with('success', 'Product updated successfully.');
     }
 
-       public function deactivate(Product $product): RedirectResponse
+    public function deactivate(Product $product): RedirectResponse
     {
-        $hasStock = DB::table('stock_balances')
-            ->where('product_id', $product->id)
-            ->where(function ($query) {
-                $query->where('on_hand', '>', 0)
-                    ->orWhere('reserved', '>', 0)
-                    ->orWhere('allocated', '>', 0);
-            })
-            ->exists();
-
-        if ($hasStock) {
+        if (! $product->isActive()) {
             return redirect()
                 ->route('products.index')
-                ->with(
-                    'error',
-                    'This product cannot be deactivated because inventory exists.'
-                );
+                ->with('error', 'Only active products can be deactivated.');
         }
 
         $product->deactivate();
