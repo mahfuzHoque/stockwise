@@ -107,8 +107,11 @@ class PurchaseOrderFulfillmentService
                     continue;
                 }
                 $quantity = (int) $quantities[$line->id];
-                if ($quantity < 1 || $quantity > $line->outstandingQuantity()) {
-                    throw ValidationException::withMessages(['quantities' => 'Accepted units cannot exceed the outstanding quantity.']);
+                $remaining = $line->remainingAllowance($locked->tolerance_percent);
+                if ($quantity < 1 || $quantity > $remaining) {
+                    throw ValidationException::withMessages([
+                        'quantities' => "Line #{$line->id} can accept at most {$remaining} more units, including the {$locked->tolerance_percent}% allowance.",
+                    ]);
                 }
                 $balance = StockBalance::where('warehouse_id', $locked->warehouse_id)
                     ->where('product_id', $line->product_id)->lockForUpdate()->first();

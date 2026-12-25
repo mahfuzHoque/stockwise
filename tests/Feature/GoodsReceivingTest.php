@@ -2,7 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\Role;
+use App\Models\Inventory\StockBalance;
+use App\Models\Inventory\StockLedger;
+use App\Models\Procurement\Budget;
 use App\Models\Procurement\PurchaseOrder;
+use App\Models\User;
 use Tests\Support\PurchaseOrderTestCase;
 
 class GoodsReceivingTest extends PurchaseOrderTestCase
@@ -48,5 +53,100 @@ class GoodsReceivingTest extends PurchaseOrderTestCase
         $this->assertSame(1, $bolt->varianceQuantity());
         $this->assertSame(0, $bolt->outstandingQuantity());
         $this->assertSame(0, $bolt->remainingAllowance(10));
+    }
+
+    private function approvedOrder(int $percent = 10): PurchaseOrder
+    {
+        config(['procurement.tolerance_percent' => $percent]);
+        Budget::create([
+            'name' => 'Operations', 'scope_type' => 'department', 'scope_value' => 'Operations',
+            'period_start' => today()->subDay(), 'period_end' => today()->addDay(), 'limit_amount' => 100,
+        ]);
+        $order = $this->draft();
+        $this->patch("/purchase-orders/{$order->id}/submit", [
+            'scope_type' => 'department', 'scope_value' => 'Operations',
+        ])->assertSessionHasNoErrors();
+        $this->actingAs(User::factory()->create(['role' => Role::Approver]))
+            ->patch("/purchase-orders/{$order->id}/approve")->assertSessionHasNoErrors();
+        $this->assertSame('approved', $order->refresh()->status);
+        $this->actingAs(User::factory()->create(['role' => Role::WarehouseStaff]));
+
+        return $order;
+    }
+
+    private function deliver(PurchaseOrder $order, string $note, int $bolts, ?int $nuts = null)
+    {
+        $lines = $order->items->keyBy('product_id');
+        $quantities = [$lines[$this->bolt->id]->id => $bolts];
+        if ($nuts !== null) {
+            $quantities[$lines[$this->nut->id]->id] = $nuts;
+        }
+
+        return $this->post('/receiving/'.$order->id, [
+            'delivery_reference' => $note,
+            'quantities' => $quantities,
+            'tolerance_percent' => 100, // The browser cannot change the stored limit.
+        ]);
+    }
+
+    public function test_two_deliveries_share_one_limit_and_only_the_accepted_units_reach_stock(): void
+    {
+        $order = $this->approvedOrder();
+        config(['procurement.tolerance_percent' => 90]);
+        $this->deliver($order, 'A', 4)->assertSessionHasNoErrors();
+        $this->deliver($order, 'B', 8, 1)->assertSessionHasErrors('quantities');
+        $this->assertSame('partially_received', $order->refresh()->status);
+        $this->assertDatabaseCount('receivings', 1);
+        $this->assertDatabaseCount('receiving_items', 1);
+        $this->assertSame('4.0000', StockBalance::sole()->on_hand);
+        $this->assertSame(4, StockLedger::sole()->quantity);
+
+        $this->deliver($order, 'B', 7, 1)->assertSessionHasNoErrors()->assertRedirect('/receiving');
+        $this->assertSame('received', $order->refresh()->status);
+        $this->assertTrue($order->fullyReceived());
+        $this->assertSame(1, $order->items->firstWhere('product_id', $this->bolt->id)->varianceQuantity());
+        $this->assertSame('11.0000', StockBalance::where('product_id', $this->bolt->id)->sole()->on_hand);
+        $this->assertSame([4, 7, 1], StockLedger::orderBy('id')->pluck('quantity')->all());
+        $this->assertSame('12.46', $order->budget->spent_amount);
+        $this->actingAs($this->officer)->patch("/purchase-orders/{$order->id}/close")->assertSessionHasNoErrors();
+        $this->assertSame('closed', $order->refresh()->status);
+    }
+
+    public function test_one_excess_line_cannot_cover_a_shortage_on_another_product(): void
+    {
+        $order = $this->approvedOrder();
+        $this->deliver($order, 'A', 11)->assertSessionHasNoErrors();
+        $this->assertSame('partially_received', $order->refresh()->status);
+        $this->assertSame(1, $order->items->firstWhere('product_id', $this->nut->id)->outstandingQuantity());
+        $this->deliver($order, 'B', 1)->assertSessionHasErrors('quantities');
+        $this->assertDatabaseCount('stock_ledgers', 1);
+    }
+
+    public function test_strict_limit_cannot_be_overridden_by_request_data(): void
+    {
+        $order = $this->approvedOrder(0);
+        $this->deliver($order, 'A', 11, 1)->assertSessionHasErrors('quantities');
+        $this->assertDatabaseCount('receivings', 0);
+        $this->assertDatabaseCount('stock_ledgers', 0);
+    }
+
+    public function test_fractional_extra_unit_is_not_rounded_up_or_partially_posted(): void
+    {
+        $order = $this->approvedOrder();
+        $this->deliver($order, 'A', 11, 2)->assertSessionHasErrors('quantities');
+        foreach (['receivings', 'receiving_items', 'stock_ledgers', 'stock_balances'] as $table) {
+            $this->assertDatabaseCount($table, 0);
+        }
+        $this->assertSame('approved', $order->refresh()->status);
+    }
+
+    public function test_unused_allowance_does_not_reopen_a_received_order(): void
+    {
+        $order = $this->approvedOrder();
+        $this->deliver($order, 'A', 10, 1)->assertSessionHasNoErrors();
+        $this->deliver($order, 'B', 1)->assertSessionHasErrors('status');
+        $this->assertSame('received', $order->refresh()->status);
+        $this->assertDatabaseCount('receivings', 1);
+        $this->assertDatabaseCount('stock_ledgers', 2);
     }
 }

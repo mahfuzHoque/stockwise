@@ -30,6 +30,8 @@ class PurchaseOrderFulfillmentTest extends PurchaseOrderTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // These baseline tests exercise the original exact-quantity policy.
+        config(['procurement.tolerance_percent' => 0]);
         $this->staff = User::factory()->create(['role' => Role::WarehouseStaff]);
         $this->budget = Budget::create([
             'name' => 'Operations', 'scope_type' => 'department', 'scope_value' => 'Operations',
