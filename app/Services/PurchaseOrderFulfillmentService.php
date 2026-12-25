@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Inventory\StockBalance;
+use App\Models\Inventory\StockLedger;
+use App\Models\Procurement\Budget;
+use App\Models\Procurement\PurchaseOrder;
+use App\Models\Procurement\Receiving;
+use App\Models\Procurement\ReceivingItem;
+use App\Models\User;
+use Brick\Math\BigDecimal;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+
+class PurchaseOrderFulfillmentService
+{
+    public function __construct(private readonly LedgerService $ledger) {}
+
+    public function cancel(PurchaseOrder $order, User $user, string $reason): void
+    {
+        abort_unless($user->canManagePurchaseOrders(), 403);
+
+        DB::transaction(function () use ($order, $user, $reason) {
+            $locked = PurchaseOrder::lockForUpdate()->findOrFail($order->id);
+            if (! $locked->canTransitionTo('cancelled') || $locked->receipts()->exists()) {
+                throw ValidationException::withMessages(['status' => 'Only unreceived drafts, submitted orders and approved orders can be cancelled.']);
+            }
+
+            // Only approval charged a budget. Reverse that same charge, even if
+            // the budget period has since ended or another budget is active.
+            if ($locked->status === 'approved' && $locked->budget_id !== null) {
+                $budget = $locked->budget()->lockForUpdate()->firstOrFail();
+                $expected = Budget::toCents($budget->spent_amount) - Budget::toCents($locked->total_amount);
+                if ($expected < 0) {
+                    throw ValidationException::withMessages(['budget' => 'Check the recorded budget spending before cancelling.']);
+                }
+                $budget->reverseSpent($locked->total_amount);
+                if (Budget::toCents($budget->spent_amount) !== $expected) {
+                    throw new RuntimeException('The budget reversal failed.');
+                }
+            }
+
+            $locked->cancellation_reason = trim($reason);
+            $this->finalize($locked, $user, 'cancelled');
+        });
+    }
+
+    public function close(PurchaseOrder $order, User $user): void
+    {
+        abort_unless($user->canManagePurchaseOrders(), 403);
+
+        DB::transaction(function () use ($order, $user) {
+            $locked = PurchaseOrder::lockForUpdate()->findOrFail($order->id);
+            if (! $locked->canTransitionTo('closed') || ! $locked->load('items.receiptLines')->fullyReceived()) {
+                throw ValidationException::withMessages(['status' => 'Every line must be fully received before closing.']);
+            }
+
+            $this->finalize($locked, $user, 'closed');
+        });
+    }
+
+    private function finalize(PurchaseOrder $order, User $user, string $status): void
+    {
+        $order->transitionTo($status);
+        $order->finalized_by = $user->id;
+        $order->finalized_at = now();
+        if (! $order->save()) {
+            throw new RuntimeException('The order could not be finalized.');
+        }
+    }
+
+    public function receive(PurchaseOrder $order, User $user, string $reference, array $quantities): Receiving
+    {
+        abort_unless($user->canManageLedger(), 403);
+
+        return DB::transaction(function () use ($order, $user, $reference, $quantities) {
+            // Receipt, cancellation and closure always lock the same parent first.
+            $locked = PurchaseOrder::lockForUpdate()->findOrFail($order->id);
+            if (! $locked->readyForDelivery()) {
+                throw ValidationException::withMessages(['status' => 'Only approved orders with outstanding items can receive goods.']);
+            }
+            if (! $locked->warehouse()->where('is_active', true)->lockForUpdate()->first()) {
+                throw ValidationException::withMessages(['warehouse' => 'The destination warehouse is inactive.']);
+            }
+
+            if ($locked->receipts()->where('delivery_reference', $reference)->exists()) {
+                throw ValidationException::withMessages(['delivery_reference' => 'This delivery has already been recorded for this order.']);
+            }
+
+            $locked->load('items.receiptLines');
+            $lines = $locked->items->keyBy('id');
+            if ($quantities === [] || array_diff_key($quantities, $lines->all())) {
+                throw ValidationException::withMessages(['quantities' => 'Select lines belonging to this order.']);
+            }
+
+            $receipt = new Receiving;
+            $receipt->received_by = $user->id;
+            $receipt->delivery_reference = $reference;
+            if (! $locked->receipts()->save($receipt)) {
+                throw new RuntimeException('The delivery could not be saved.');
+            }
+
+            foreach ($lines->sortBy('product_id') as $line) {
+                if (! isset($quantities[$line->id])) {
+                    continue;
+                }
+                $quantity = (int) $quantities[$line->id];
+                if ($quantity < 1 || $quantity > $line->outstandingQuantity()) {
+                    throw ValidationException::withMessages(['quantities' => 'Accepted units cannot exceed the outstanding quantity.']);
+                }
+                $balance = StockBalance::where('warehouse_id', $locked->warehouse_id)
+                    ->where('product_id', $line->product_id)->lockForUpdate()->first();
+                if (BigDecimal::of($balance?->on_hand ?? '0')->plus($quantity)->isGreaterThan('99999999.9999')) {
+                    throw ValidationException::withMessages(['quantities' => 'This delivery exceeds the stock balance limit.']);
+                }
+
+                $entry = $this->ledger->post(
+                    productId: $line->product_id,
+                    warehouseId: $locked->warehouse_id,
+                    type: StockLedger::TYPE_RECEIPT,
+                    quantity: $quantity,
+                    referenceType: 'receiving',
+                    referenceId: $receipt->id,
+                    userId: $user->id,
+                    notes: "PO-{$locked->id} delivery {$reference}",
+                    unitCost: $line->unit_price,
+                );
+
+                $item = new ReceivingItem;
+                $item->purchase_order_item_id = $line->id;
+                $item->quantity = $quantity;
+                $item->stock_ledger_id = $entry->id;
+                if (! $receipt->items()->save($item)) {
+                    throw new RuntimeException('The receipt line could not be saved.');
+                }
+            }
+
+            // Further partial deliveries keep the existing status.
+            $next = $locked->load('items.receiptLines')->fullyReceived() ? 'received' : 'partially_received';
+            if ($locked->status !== $next) {
+                $locked->transitionTo($next);
+                if (! $locked->save()) {
+                    throw new RuntimeException('The receipt status could not be saved.');
+                }
+            }
+
+            return $receipt;
+        });
+    }
+}

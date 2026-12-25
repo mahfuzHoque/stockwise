@@ -7,6 +7,7 @@ use Brick\Math\BigDecimal;
 use Brick\Math\RoundingMode;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseOrderItem extends Model
 {
@@ -23,6 +24,21 @@ class PurchaseOrderItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function receiptLines(): HasMany
+    {
+        return $this->hasMany(ReceivingItem::class);
+    }
+
+    public function receivedQuantity(): int
+    {
+        return (int) $this->receiptLines->sum('quantity');
+    }
+
+    public function outstandingQuantity(): int
+    {
+        return $this->ordered_quantity - $this->receivedQuantity();
     }
 
     public function lineTotal(): BigDecimal

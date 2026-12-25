@@ -4,6 +4,7 @@ use App\Http\Controllers\MasterData\SupplierController;
 use App\Http\Controllers\Procurement\ApprovalThresholdController;
 use App\Http\Controllers\Procurement\BudgetController;
 use App\Http\Controllers\Procurement\PurchaseOrderController;
+use App\Http\Controllers\Procurement\ReceivingController;
 use App\Http\Middleware\EnsurePurchaseOrdersReady;
 use Illuminate\Support\Facades\Route;
 
@@ -41,9 +42,29 @@ Route::middleware('auth')->group(function () {
     Route::middleware(['role:admin,procurement_officer', EnsurePurchaseOrdersReady::class])->group(function () {
         Route::resource('purchase-orders', PurchaseOrderController::class)
             ->only(['create', 'store', 'edit', 'update']);
+        Route::patch('purchase-orders/{purchase_order}/submit', [PurchaseOrderController::class, 'submit'])
+            ->name('purchase-orders.submit');
+        Route::patch('purchase-orders/{purchase_order}/cancel', [PurchaseOrderController::class, 'cancel'])
+            ->name('purchase-orders.cancel');
+        Route::patch('purchase-orders/{purchase_order}/close', [PurchaseOrderController::class, 'close'])
+            ->name('purchase-orders.close');
     });
 
-    Route::middleware(['role:admin,procurement_officer,approver,auditor', EnsurePurchaseOrdersReady::class])->group(function () {
+    // Receiving staff need delivery quantities without purchasing prices or budgets.
+    Route::middleware(['role:admin,warehouse_staff', EnsurePurchaseOrdersReady::class])->group(function () {
+        Route::get('receiving', [ReceivingController::class, 'index'])->name('receiving.index');
+        Route::get('receiving/{purchase_order}', [ReceivingController::class, 'create'])->name('receiving.create');
+        Route::post('receiving/{purchase_order}', [ReceivingController::class, 'store'])->name('receiving.store');
+    });
+
+    Route::middleware(['role:approver,senior_manager', EnsurePurchaseOrdersReady::class])->group(function () {
+        Route::patch('purchase-orders/{purchase_order}/approve', [PurchaseOrderController::class, 'approve'])
+            ->name('purchase-orders.approve');
+        Route::patch('purchase-orders/{purchase_order}/reject', [PurchaseOrderController::class, 'reject'])
+            ->name('purchase-orders.reject');
+    });
+
+    Route::middleware(['role:admin,procurement_officer,approver,senior_manager,auditor', EnsurePurchaseOrdersReady::class])->group(function () {
         Route::resource('purchase-orders', PurchaseOrderController::class)->only(['index', 'show']);
     });
 

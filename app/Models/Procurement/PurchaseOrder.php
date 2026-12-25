@@ -2,6 +2,7 @@
 
 namespace App\Models\Procurement;
 
+use App\Enums\Role;
 use App\Models\MasterData\Supplier;
 use App\Models\MasterData\Warehouse;
 use App\Models\User;
@@ -29,7 +30,13 @@ class PurchaseOrder extends Model
 
     protected function casts(): array
     {
-        return ['expected_delivery_date' => 'date', 'total_amount' => 'decimal:2'];
+        return [
+            'expected_delivery_date' => 'date',
+            'total_amount' => 'decimal:2',
+            'submitted_at' => 'datetime',
+            'reviewed_at' => 'datetime',
+            'finalized_at' => 'datetime',
+        ];
     }
 
     public function supplier(): BelongsTo
@@ -47,9 +54,65 @@ class PurchaseOrder extends Model
         return $this->belongsTo(User::class, 'created_by');
     }
 
+    public function submitter(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'submitted_by');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
+    public function budget(): BelongsTo
+    {
+        return $this->belongsTo(Budget::class);
+    }
+
+    public function exceedsRemainingBudget(): bool
+    {
+        return $this->budget && Budget::toCents($this->total_amount) > $this->budget->remainingCents();
+    }
+
+    public function canBeReviewedBy(User $user): bool
+    {
+        if ($this->status !== 'submitted' || ! $this->submitted_at
+            || in_array($user->id, [(int) $this->created_by, (int) $this->submitted_by], true)) {
+            return false;
+        }
+
+        return match ($this->requires_approval_role) {
+            ApprovalThreshold::ROLE_APPROVER => $user->hasRole(Role::Approver, Role::SeniorManager),
+            ApprovalThreshold::ROLE_SENIOR_MANAGER => $user->hasRole(Role::SeniorManager),
+            default => false,
+        };
+    }
+
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseOrderItem::class);
+    }
+
+    public function receipts(): HasMany
+    {
+        return $this->hasMany(Receiving::class);
+    }
+
+    public function finalizedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'finalized_by');
+    }
+
+    public function readyForDelivery(): bool
+    {
+        return $this->canReceive() && $this->reviewed_at !== null
+            && $this->reviewed_by !== null && $this->rejection_reason === null;
+    }
+
+    public function fullyReceived(): bool
+    {
+        return $this->items->isNotEmpty()
+            && $this->items->every(fn (PurchaseOrderItem $item) => $item->outstandingQuantity() === 0);
     }
 
     public function isDraft(): bool

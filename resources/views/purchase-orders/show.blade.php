@@ -12,6 +12,13 @@
         @if (session('success'))
             <p role="status" class="rounded-md bg-green-50 p-4 text-green-800">{{ session('success') }}</p>
         @endif
+        @if ($errors->any())
+            <ul role="alert" class="list-inside list-disc rounded-md bg-red-50 p-4 text-red-800">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        @endif
         <dl class="grid gap-5 rounded-lg bg-white p-6 shadow-sm sm:grid-cols-2">
             <div><dt class="text-gray-500">Supplier</dt><dd class="font-semibold">{{ $order->supplier->name }}</dd></div>
             <div><dt class="text-gray-500">Destination</dt><dd class="font-semibold">{{ $order->warehouse->name }}</dd></div>
@@ -23,7 +30,9 @@
                 <thead class="bg-gray-50 text-xs uppercase text-gray-600">
                     <tr>
                         <th class="p-4 text-left">Product</th>
-                        <th class="p-4">Quantity</th>
+                        <th class="p-4">Ordered</th>
+                        <th class="p-4">Received</th>
+                        <th class="p-4">Outstanding</th>
                         <th class="p-4">Unit price</th>
                         <th class="p-4">Amount</th>
                     </tr>
@@ -33,16 +42,20 @@
                         <tr>
                             <td class="p-4 text-left">{{ $item->product->name }} <span class="text-gray-500">({{ $item->product->sku }})</span></td>
                             <td class="p-4">{{ $item->ordered_quantity }} {{ $item->product->unit_of_measure }}</td>
+                            <td class="p-4">{{ $item->receivedQuantity() }}</td>
+                            <td class="p-4">{{ in_array($order->status, ['rejected', 'cancelled'], true) ? '—' : $item->outstandingQuantity() }}</td>
                             <td class="p-4">{{ $item->unit_price }}</td>
                             <td class="p-4">{{ $item->lineTotal() }}</td>
                         </tr>
                     @endforeach
                 </tbody>
                 <tfoot class="border-t bg-gray-50 font-semibold">
-                    <tr><th colspan="3" class="p-4">Order total</th><td class="p-4">{{ $order->total_amount }}</td></tr>
+                    <tr><th colspan="5" class="p-4">Order total</th><td class="p-4">{{ $order->total_amount }}</td></tr>
                 </tfoot>
             </table>
         </div>
+        @include('purchase-orders._review')
+        @include('purchase-orders._fulfillment')
         <a class="inline-block font-medium text-indigo-700 hover:underline" href="{{ route('purchase-orders.index') }}">All purchase orders</a>
     </div>
 </x-app-layout>
