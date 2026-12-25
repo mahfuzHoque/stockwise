@@ -16,6 +16,7 @@
                                 <th class="p-3 text-left">Product</th>
                                 <th class="p-3">Ordered</th>
                                 <th class="p-3">Received</th>
+                                <th class="p-3">Outstanding</th>
                                 <th class="p-3">Variance</th>
                             </tr>
                         </thead>
@@ -25,6 +26,7 @@
                                     <td class="p-3 text-left">{{ $item->product->name }} ({{ $item->product->sku }})</td>
                                     <td class="p-3">{{ $item->ordered_quantity }}</td>
                                     <td class="p-3">{{ $item->receivedQuantity() }}</td>
+                                    <td class="p-3">{{ $item->outstandingQuantity() }}</td>
                                     <td class="whitespace-nowrap p-3 font-medium">{{ $item->varianceLabel() }}</td>
                                 </tr>
                             @endforeach

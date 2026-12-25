@@ -213,4 +213,59 @@ class PartialDeliveryTest extends PurchaseOrderTestCase
         $this->assertSame('17.46', $order->budget->spent_amount);
         $this->assertSame(4, StockLedger::sole()->quantity);
     }
+
+    public function test_only_managers_see_the_preview_and_only_while_units_are_outstanding(): void
+    {
+        $order = $this->approvedOrder();
+        $url = '/purchase-orders/'.$order->id;
+        $this->get($url)->assertOk()->assertDontSee('Cancel outstanding quantities');
+        $this->deliver($order, 'A', 4, 1);
+        $this->get($url)->assertOk()->assertSee('Cancel outstanding quantities')
+            ->assertSee('name="receipt_count" value="1"', false)->assertSee('6 pcs to cancel')
+            ->assertDontSee('0 pcs to cancel')->assertSee('Budget to release')->assertSee('7.41')
+            ->assertSee('Cancel remainder and close order')->assertDontSee('Close purchase order');
+        foreach ([Role::Auditor, Role::Approver, Role::SeniorManager] as $role) {
+            $this->actingAs(User::factory()->create(['role' => $role]))->get($url)
+                ->assertOk()->assertSee('6 missing')->assertDontSee('Cancel outstanding quantities')
+                ->assertDontSee('cancel-remainder');
+        }
+        $this->actingAs(User::factory()->create(['role' => Role::Admin]))->get($url)
+            ->assertOk()->assertSee('Cancel outstanding quantities')->assertSee('Receive delivery');
+        $this->deliver($order, 'B', 6);
+        $this->get($url)->assertOk()->assertDontSee('Cancel outstanding quantities')->assertSee('Close purchase order');
+    }
+
+    public function test_closed_order_shows_cancellations_separately_from_variance_and_preserves_history(): void
+    {
+        $order = $this->approvedOrder();
+        $this->deliver($order, 'DEL-01', 4);
+        $url = '/purchase-orders/'.$order->id;
+        $this->patch($url.'/cancel-remainder', ['cancellation_reason' => 'Discontinued <part>', 'receipt_count' => 1])
+            ->assertSessionHasNoErrors()->assertRedirect($url);
+        $this->actingAs(User::factory()->create(['role' => Role::Auditor]))->get($url)->assertOk()
+            ->assertSeeTextInOrder(['Ordered', 'Received', 'Cancelled', 'Outstanding', 'Variance'])
+            ->assertSeeTextInOrder(['SKU-Bolt', '10 pcs', '4', '6', '0', '6 missing'])
+            ->assertSee('DEL-01')->assertSee('Ledger #')->assertSee('Closed by '.$this->officer->name)
+            ->assertSee('Outstanding quantities cancelled')->assertSee('Budget released')->assertSee('7.52')
+            ->assertSee('Discontinued <part>')->assertDontSee('Discontinued <part>', false)
+            ->assertDontSee('Cancel remainder and close order')->assertDontSee('Close purchase order');
+        $this->actingAs(User::factory()->create(['role' => Role::WarehouseStaff]));
+        $this->get('/receiving')->assertOk()->assertSee('No approved orders')->assertDontSee('7.52');
+        $this->get('/receiving/'.$order->id)->assertNotFound();
+    }
+
+    public function test_a_new_delivery_reopens_the_preview_with_current_quantities_before_a_retry(): void
+    {
+        $order = $this->approvedOrder(false);
+        $this->deliver($order, 'A', 4);
+        $url = '/purchase-orders/'.$order->id;
+        $this->get($url)->assertOk()->assertSee('6 pcs to cancel')->assertDontSee('Budget to release');
+        $this->deliver($order, 'B', 1);
+        $this->from($url)->patch($url.'/cancel-remainder', $this->reason())
+            ->assertSessionHasErrors('receipt_count')->assertRedirect($url);
+        // Send the session cookie on the redirect so Laravel restores the flashed errors.
+        $this->withCookie(config('session.cookie'), session()->getId())
+            ->get($url)->assertOk()->assertSee('Deliveries changed')->assertSee('5 pcs to cancel')
+            ->assertSee('name="receipt_count" value="2"', false)->assertSee('Supplier discontinued this part.');
+    }
 }

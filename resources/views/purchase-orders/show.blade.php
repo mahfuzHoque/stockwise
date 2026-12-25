@@ -33,6 +33,7 @@
                         <th class="p-4 text-left">Product</th>
                         <th class="p-4">Ordered</th>
                         <th class="p-4">Received</th>
+                        <th class="p-4">Cancelled</th>
                         <th class="p-4">Outstanding</th>
                         <th class="p-4">Variance</th>
                         <th class="p-4">Unit price</th>
@@ -45,6 +46,7 @@
                             <td class="p-4 text-left">{{ $item->product->name }} <span class="text-gray-500">({{ $item->product->sku }})</span></td>
                             <td class="p-4">{{ $item->ordered_quantity }} {{ $item->product->unit_of_measure }}</td>
                             <td class="p-4">{{ $item->receivedQuantity() }}</td>
+                            <td class="p-4">{{ $order->receipts->isEmpty() ? '—' : $item->cancelled_quantity }}</td>
                             <td class="p-4">{{ in_array($order->status, ['rejected', 'cancelled'], true) ? '—' : $item->outstandingQuantity() }}</td>
                             <td class="whitespace-nowrap p-4">{{ $order->receipts->isEmpty() ? '—' : $item->varianceLabel() }}</td>
                             <td class="p-4">{{ $item->unit_price }}</td>
@@ -53,7 +55,7 @@
                     @endforeach
                 </tbody>
                 <tfoot class="border-t bg-gray-50 font-semibold">
-                    <tr><th colspan="6" class="p-4">Order total</th><td class="p-4">{{ $order->total_amount }}</td></tr>
+                    <tr><th colspan="7" class="p-4">Order total</th><td class="p-4">{{ $order->total_amount }}</td></tr>
                 </tfoot>
             </table>
         </div>
