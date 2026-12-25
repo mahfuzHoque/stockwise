@@ -73,6 +73,16 @@ class User extends Authenticatable
         return $this->hasRole(Role::Admin, Role::ProcurementOfficer, Role::Auditor);
     }
 
+    public function canManagePurchaseOrders(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::ProcurementOfficer);
+    }
+
+    public function canViewPurchaseOrders(): bool
+    {
+        return $this->canManagePurchaseOrders() || $this->hasRole(Role::Approver, Role::SeniorManager, Role::Auditor);
+    }
+
     /** Feature 22: create/edit/deactivate budgets and configure approval thresholds. */
     public function canManageBudgets(): bool
     {

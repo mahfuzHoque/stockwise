@@ -47,6 +47,7 @@ class LedgerService
         int $userId,
         ?int $locationId = null,
         ?string $notes = null,
+        ?string $unitCost = null,
     ): StockLedger {
         if (! in_array($type, StockLedger::TYPES, true)) {
             throw new InvalidArgumentException("Unknown ledger entry type [{$type}].");
@@ -68,6 +69,7 @@ class LedgerService
             $userId,
             $locationId,
             $notes,
+            $unitCost,
         ) {
             $ledger = StockLedger::create([
                 'product_id' => $productId,
@@ -75,6 +77,7 @@ class LedgerService
                 'location_id' => $locationId,
                 'type' => $type,
                 'quantity' => $quantity,
+                'unit_cost' => $unitCost ?? '0.0000',
                 'reference_type' => $referenceType,
                 'reference_id' => $referenceId,
                 'notes' => $notes,
@@ -168,6 +171,8 @@ class LedgerService
         }
 
         $balance->on_hand = (float) $balance->on_hand + $delta;
-        $balance->save();
+        if (! $balance->save()) {
+            throw new \RuntimeException('The stock balance update failed.');
+        }
     }
 }
