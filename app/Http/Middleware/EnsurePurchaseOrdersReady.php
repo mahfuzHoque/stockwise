@@ -16,7 +16,7 @@ class EnsurePurchaseOrdersReady
             'supplier_id', 'warehouse_id', 'created_by', 'status', 'total_amount', 'expected_delivery_date',
             'submitted_by', 'submitted_at', 'budget_id', 'budget_scope_type', 'budget_scope_value',
             'requires_approval_role', 'reviewed_by', 'reviewed_at', 'rejection_reason',
-            'finalized_by', 'finalized_at', 'cancellation_reason',
+            'finalized_by', 'finalized_at', 'cancellation_reason', 'tolerance_percent',
         ])
             || ! Schema::hasColumns('receivings', ['purchase_order_id', 'received_by', 'delivery_reference'])
             || ! Schema::hasColumns('receiving_items', ['receiving_id', 'purchase_order_item_id', 'quantity', 'stock_ledger_id'])

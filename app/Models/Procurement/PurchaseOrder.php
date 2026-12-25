@@ -33,10 +33,24 @@ class PurchaseOrder extends Model
         return [
             'expected_delivery_date' => 'date',
             'total_amount' => 'decimal:2',
+            'tolerance_percent' => 'integer',
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'finalized_at' => 'datetime',
         ];
+    }
+
+    public static function configuredTolerance(): int
+    {
+        $value = config('procurement.tolerance_percent', 0);
+        // A malformed setting must never give permission to accept extra stock.
+        if (! is_int($value) && ! is_string($value)) {
+            return 0;
+        }
+
+        return (int) filter_var($value, FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 0, 'max_range' => 100],
+        ]);
     }
 
     public function supplier(): BelongsTo

@@ -36,9 +36,25 @@ class PurchaseOrderItem extends Model
         return (int) $this->receiptLines->sum('quantity');
     }
 
+    /** Negative means missing, positive means excess. */
+    public function varianceQuantity(): int
+    {
+        return $this->receivedQuantity() - $this->ordered_quantity;
+    }
+
     public function outstandingQuantity(): int
     {
-        return $this->ordered_quantity - $this->receivedQuantity();
+        return max(0, -$this->varianceQuantity());
+    }
+
+    public function remainingAllowance(int $percent): int
+    {
+        // Apply the allowance to the original line once, never to each shipment.
+        $extra = $percent >= 0 && $percent <= 100
+            ? intdiv($this->ordered_quantity * $percent, 100)
+            : 0;
+
+        return max(0, $this->ordered_quantity + $extra - $this->receivedQuantity());
     }
 
     public function lineTotal(): BigDecimal

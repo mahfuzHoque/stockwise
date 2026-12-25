@@ -65,6 +65,9 @@ class PurchaseOrderDraftService
                 throw ValidationException::withMessages(['quantities' => 'The total exceeds the supported budget amount.']);
             }
 
+            if (! $order->exists) {
+                $order->tolerance_percent = PurchaseOrder::configuredTolerance();
+            }
             $order->created_by ??= $user->id;
             $order->supplier_id = $supplier->id;
             $order->warehouse_id = $warehouse->id;
