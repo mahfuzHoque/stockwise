@@ -93,11 +93,11 @@ class TransferController extends Controller
                 'exists:products,id',
             ],
             'items.*.quantity' => [
-                'required',
-                'numeric',
-                'gt:0',
-                'max:99999999.9999',
-            ],
+    'required',
+    'integer',
+    'min:1',
+    'max:99999999',
+],
         ]);
 
         $transfer = DB::transaction(function () use (
@@ -247,7 +247,21 @@ class TransferController extends Controller
                 $requested = $this->toUnits(
                     $item->requested_quantity
                 );
+                $product = Product::whereKey($item->product_id)
+    ->lockForUpdate()
+    ->firstOrFail();
 
+if (! $product->isActive()) {
+    throw ValidationException::withMessages([
+        'items' => "Product {$product->sku} is no longer active.",
+    ]);
+}
+
+if ($requested <= 0 || $requested % 10000 !== 0) {
+    throw ValidationException::withMessages([
+        'items' => 'Create a new draft with positive whole units.',
+    ]);
+}
                 if ($available < $requested) {
                     throw ValidationException::withMessages([
                         'stock' => "Insufficient available stock for {$item->product->name}. Available: " .
@@ -268,7 +282,7 @@ class TransferController extends Controller
                     productId: $item->product_id,
                     warehouseId: $source->id,
                     type: StockLedger::TYPE_TRANSFER_OUT,
-                    quantity: -(int) round((float) $item->requested_quantity),
+                    quantity: -intdiv($requested, 10000),
                     referenceType: 'transfer',
                     referenceId: $lockedTransfer->id,
                     userId: $request->user()->id,
@@ -298,17 +312,18 @@ class TransferController extends Controller
                 'exists:transfer_items,id',
             ],
             'items.*.received_quantity' => [
-                'required',
-                'numeric',
-                'min:0',
-                'max:99999999.9999',
-            ],
-            'items.*.accepted_quantity' => [
-                'required',
-                'numeric',
-                'min:0',
-                'max:99999999.9999',
-            ],
+    'required',
+    'integer',
+    'min:0',
+    'max:99999999',
+],
+
+'items.*.accepted_quantity' => [
+    'required',
+    'integer',
+    'min:0',
+    'max:99999999',
+],
             'items.*.notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
@@ -389,7 +404,14 @@ class TransferController extends Controller
                 $dispatched = $this->toUnits(
                     $item->dispatched_quantity
                 );
+                if ($dispatched % 10000 !== 0 ||
+    $alreadyReceived % 10000 !== 0 ||
+    $this->toUnits($item->accepted_quantity) % 10000 !== 0) {
 
+    throw ValidationException::withMessages([
+        'items' => 'Review this fractional transfer before receiving more stock.',
+    ]);
+}
                 if ($received > ($dispatched - $alreadyReceived)) {
                     throw ValidationException::withMessages([
                         'items' => "Cannot receive more than the remaining dispatched quantity for {$item->product->name}.",
@@ -421,7 +443,7 @@ class TransferController extends Controller
                         productId: $item->product_id,
                         warehouseId: $destination->id,
                         type: StockLedger::TYPE_TRANSFER_IN,
-                        quantity: (int) round($accepted / 10000),
+                        quantity: intdiv($accepted, 10000),
                         referenceType: 'transfer',
                         referenceId: $lockedTransfer->id,
                         userId: $request->user()->id,

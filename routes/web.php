@@ -18,25 +18,35 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-Route::get('/products', [ProductController::class, 'index'])
-    ->name('products.index');
+// Product viewing
+Route::middleware('role:admin,warehouse_staff,procurement_officer,approver,auditor')
+    ->group(function () {
+        Route::get('/products', [ProductController::class, 'index'])
+            ->name('products.index');
+    });
 
-Route::get('/products/create', [ProductController::class, 'create'])
-    ->name('products.create');
+// Product management
+Route::middleware('role:admin,warehouse_staff,procurement_officer')
+    ->group(function () {
 
-Route::post('/products', [ProductController::class, 'store'])
-    ->name('products.store');
+        Route::get('/products/create', [ProductController::class, 'create'])
+            ->name('products.create');
 
-Route::get('/products/{product}/edit', [ProductController::class, 'edit'])
-    ->name('products.edit');
+        Route::post('/products', [ProductController::class, 'store'])
+            ->name('products.store');
 
-Route::put('/products/{product}', [ProductController::class, 'update'])
-    ->name('products.update');
+        Route::get('/products/{product}/edit', [ProductController::class, 'edit'])
+            ->name('products.edit');
 
-Route::patch('/products/{product}/deactivate', [ProductController::class, 'deactivate'])
-    ->name('products.deactivate');
-Route::patch('/products/{product}/activate', [ProductController::class, 'activate'])
-    ->name('products.activate');
+        Route::put('/products/{product}', [ProductController::class, 'update'])
+            ->name('products.update');
+
+        Route::patch('/products/{product}/deactivate', [ProductController::class, 'deactivate'])
+            ->name('products.deactivate');
+
+        Route::patch('/products/{product}/activate', [ProductController::class, 'activate'])
+            ->name('products.activate');
+    });
 Route::get('/warehouses', [WarehouseController::class, 'index'])
     ->name('warehouses.index');
 
@@ -51,27 +61,28 @@ Route::get('/warehouses/{warehouse}', [WarehouseController::class, 'show'])
 
 Route::post('/warehouses/{warehouse}/opening-stock', [WarehouseController::class, 'addOpeningStock'])
     ->name('warehouses.opening-stock');
-// Warehouse Stock Transfer
-Route::get('/transfers', [TransferController::class, 'index'])
-    ->name('transfers.index');
+    // Warehouse Stock Transfer
+    Route::middleware('role:admin,warehouse_staff')->group(function () {
 
-Route::get('/transfers/create', [TransferController::class, 'create'])
-    ->name('transfers.create');
+        Route::resource('transfers', TransferController::class)
+            ->only(['create', 'store']);
 
-Route::post('/transfers', [TransferController::class, 'store'])
-    ->name('transfers.store');
+        Route::patch('/transfers/{transfer}/dispatch', [TransferController::class, 'dispatch'])
+            ->name('transfers.dispatch');
 
-Route::get('/transfers/{transfer}', [TransferController::class, 'show'])
-    ->name('transfers.show');
+        Route::patch('/transfers/{transfer}/receive', [TransferController::class, 'receive'])
+            ->name('transfers.receive');
 
-Route::patch('/transfers/{transfer}/dispatch', [TransferController::class, 'dispatch'])
-    ->name('transfers.dispatch');
+        Route::patch('/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])
+            ->name('transfers.cancel');
+    });
 
-Route::patch('/transfers/{transfer}/receive', [TransferController::class, 'receive'])
-    ->name('transfers.receive');
+    Route::middleware('role:admin,warehouse_staff,procurement_officer,approver,auditor')
+        ->group(function () {
 
-Route::patch('/transfers/{transfer}/cancel', [TransferController::class, 'cancel'])
-    ->name('transfers.cancel');
+            Route::resource('transfers', TransferController::class)
+                ->only(['index', 'show']);
+        });
 
 });
 

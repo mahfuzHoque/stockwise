@@ -6,10 +6,12 @@
                 Warehouse Transfers
             </h2>
 
-            <a href="{{ route('transfers.create') }}"
-               class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
-                + Create Transfer
-            </a>
+            @if (auth()->user()->canManageLedger())
+    <a href="{{ route('transfers.create') }}"
+       class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
+        + Create Transfer
+    </a>
+@endif
         </div>
     </x-slot>
 

@@ -123,9 +123,9 @@
 
                                 <input type="number"
                                        name="items[0][quantity]"
-                                       min="0.0001"
-                                       max="99999999.9999"
-                                       step="0.0001"
+                                       min="1"
+                                       max="99999999"
+                                       step="1"
                                        required
                                        class="w-full rounded-md border-gray-300">
                             </div>
@@ -199,9 +199,9 @@
                         <label class="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
                         <input type="number"
                                name="items[${itemIndex}][quantity]"
-                               min="0.0001"
-                               max="99999999.9999"
-                               step="0.0001"
+                               min="1"
+                               max="99999999"
+                               step="1"
                                required
                                class="w-full rounded-md border-gray-300">
                     </div>

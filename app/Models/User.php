@@ -52,6 +52,14 @@ class User extends Authenticatable
 
         return false;
     }
+    public function canManageProducts(): bool
+{
+    return $this->hasRole(
+        Role::Admin,
+        Role::WarehouseStaff,
+        Role::ProcurementOfficer
+    );
+}
 
     /** Feature 7: create/edit/activate suppliers and manage their products. */
     public function canManageSuppliers(): bool
