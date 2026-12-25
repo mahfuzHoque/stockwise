@@ -20,7 +20,7 @@ class EnsurePurchaseOrdersReady
         ])
             || ! Schema::hasColumns('receivings', ['purchase_order_id', 'received_by', 'delivery_reference'])
             || ! Schema::hasColumns('receiving_items', ['receiving_id', 'purchase_order_item_id', 'quantity', 'stock_ledger_id'])
-            || ! Schema::hasColumns('purchase_order_items', ['purchase_order_id', 'product_id', 'ordered_quantity', 'unit_price'])) {
+            || ! Schema::hasColumns('purchase_order_items', ['purchase_order_id', 'product_id', 'ordered_quantity', 'unit_price', 'cancelled_quantity'])) {
             return response()->view('purchase-orders.unavailable', [], 503);
         }
 

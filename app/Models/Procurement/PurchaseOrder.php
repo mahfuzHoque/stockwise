@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\MasterData\Supplier;
 use App\Models\MasterData\Warehouse;
 use App\Models\User;
+use Brick\Math\BigDecimal;
 use DomainException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -126,7 +127,17 @@ class PurchaseOrder extends Model
     public function fullyReceived(): bool
     {
         return $this->items->isNotEmpty()
-            && $this->items->every(fn (PurchaseOrderItem $item) => $item->outstandingQuantity() === 0);
+            && $this->items->every(fn (PurchaseOrderItem $item) => $item->varianceQuantity() >= 0);
+    }
+
+    public function unreceivedAmount(): BigDecimal
+    {
+        $amount = BigDecimal::zero();
+        foreach ($this->items as $item) {
+            $amount = $amount->plus($item->unreceivedAmount());
+        }
+
+        return $amount->toScale(2);
     }
 
     public function isDraft(): bool
