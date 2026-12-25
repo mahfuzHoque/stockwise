@@ -130,6 +130,15 @@ class PurchaseOrder extends Model
             && $this->items->every(fn (PurchaseOrderItem $item) => $item->varianceQuantity() >= 0);
     }
 
+    public function canCancelRemainder(): bool
+    {
+        return $this->status === 'partially_received' && $this->readyForDelivery()
+            && $this->finalized_at === null && $this->cancellation_reason === null
+            && $this->items->contains(fn (PurchaseOrderItem $item) => $item->receivedQuantity() > 0)
+            && $this->items->every(fn (PurchaseOrderItem $item) => $item->cancelled_quantity === 0)
+            && ! $this->fullyReceived();
+    }
+
     public function unreceivedAmount(): BigDecimal
     {
         $amount = BigDecimal::zero();
@@ -147,6 +156,14 @@ class PurchaseOrder extends Model
 
     public function canTransitionTo(string $next): bool
     {
+        // Ordinary closure still requires full receipt. A partial order has a
+        // separate path only after all undelivered units have been accounted for.
+        if ($this->status === 'partially_received' && $next === 'closed') {
+            return filled($this->cancellation_reason)
+                && $this->items->contains(fn (PurchaseOrderItem $item) => $item->cancelled_quantity > 0)
+                && $this->items->every(fn (PurchaseOrderItem $item) => $item->outstandingQuantity() === 0);
+        }
+
         return in_array($next, self::TRANSITIONS[$this->status] ?? [], true);
     }
 

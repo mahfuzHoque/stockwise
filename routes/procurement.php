@@ -46,6 +46,8 @@ Route::middleware('auth')->group(function () {
             ->name('purchase-orders.submit');
         Route::patch('purchase-orders/{purchase_order}/cancel', [PurchaseOrderController::class, 'cancel'])
             ->name('purchase-orders.cancel');
+        Route::patch('purchase-orders/{purchase_order}/cancel-remainder', [PurchaseOrderController::class, 'cancelRemainder'])
+            ->name('purchase-orders.cancel-remainder');
         Route::patch('purchase-orders/{purchase_order}/close', [PurchaseOrderController::class, 'close'])
             ->name('purchase-orders.close');
     });

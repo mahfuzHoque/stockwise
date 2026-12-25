@@ -30,21 +30,67 @@ class PurchaseOrderFulfillmentService
 
             // Only approval charged a budget. Reverse that same charge, even if
             // the budget period has since ended or another budget is active.
-            if ($locked->status === 'approved' && $locked->budget_id !== null) {
-                $budget = $locked->budget()->lockForUpdate()->firstOrFail();
-                $expected = Budget::toCents($budget->spent_amount) - Budget::toCents($locked->total_amount);
-                if ($expected < 0) {
-                    throw ValidationException::withMessages(['budget' => 'Check the recorded budget spending before cancelling.']);
-                }
-                $budget->reverseSpent($locked->total_amount);
-                if (Budget::toCents($budget->spent_amount) !== $expected) {
-                    throw new RuntimeException('The budget reversal failed.');
-                }
-            }
+            $this->releaseBudget($locked, $locked->total_amount);
 
             $locked->cancellation_reason = trim($reason);
             $this->finalize($locked, $user, 'cancelled');
         });
+    }
+
+    public function cancelRemainder(PurchaseOrder $order, User $user, string $reason, int $receiptCount): void
+    {
+        abort_unless($user->canManagePurchaseOrders(), 403);
+        $reason = trim($reason);
+        if (blank($reason) || mb_strlen($reason) > 1000) {
+            throw ValidationException::withMessages(['cancellation_reason' => 'Enter a reason of up to 1000 characters.']);
+        }
+
+        DB::transaction(function () use ($order, $user, $reason, $receiptCount) {
+            // Receiving locks this same order before it can add another delivery.
+            $locked = PurchaseOrder::lockForUpdate()->findOrFail($order->id);
+            $locked->load('items.receiptLines');
+            if (! $locked->canCancelRemainder()) {
+                throw ValidationException::withMessages(['status' => 'Only a partially received order with outstanding items can be closed this way.']);
+            }
+            if ($receiptCount < 1 || $locked->receipts()->count() !== $receiptCount) {
+                throw ValidationException::withMessages(['receipt_count' => 'Deliveries changed. Review the updated quantities before confirming.']);
+            }
+
+            // Never accept quantities or refund amounts from the browser.
+            foreach ($locked->items as $line) {
+                $remaining = $line->outstandingQuantity();
+                if ($remaining > 0) {
+                    $line->cancelled_quantity = $remaining;
+                    if (! $line->save()) {
+                        throw new RuntimeException('The cancelled quantity could not be recorded.');
+                    }
+                }
+            }
+
+            $this->releaseBudget($locked, (string) $locked->unreceivedAmount());
+            $locked->cancellation_reason = $reason;
+            $this->finalize($locked, $user, 'closed');
+        });
+    }
+
+    private function releaseBudget(PurchaseOrder $order, string $amount): void
+    {
+        if (! in_array($order->status, ['approved', 'partially_received'], true)
+            || $order->budget_id === null || Budget::toCents($amount) === 0) {
+            return;
+        }
+
+        $budget = $order->budget()->lockForUpdate()->firstOrFail();
+        $spent = Budget::toCents($budget->spent_amount);
+        $charge = Budget::toCents($order->total_amount);
+        $release = Budget::toCents($amount);
+        if ($spent < $charge || $release < 0 || $release > $charge) {
+            throw ValidationException::withMessages(['budget' => 'Check the recorded budget spending before cancelling.']);
+        }
+        $budget->reverseSpent($amount);
+        if (Budget::toCents($budget->spent_amount) !== $spent - $release) {
+            throw new RuntimeException('The budget reversal failed.');
+        }
     }
 
     public function close(PurchaseOrder $order, User $user): void

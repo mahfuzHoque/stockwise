@@ -106,6 +106,17 @@ class PurchaseOrderController extends Controller
         return to_route('purchase-orders.show', $purchaseOrder)->with('success', 'Purchase order cancelled.');
     }
 
+    public function cancelRemainder(Request $request, PurchaseOrder $purchaseOrder, PurchaseOrderFulfillmentService $orders): RedirectResponse
+    {
+        $data = $request->validate([
+            'cancellation_reason' => ['required', 'string', 'max:1000'],
+            'receipt_count' => ['required', 'integer', 'min:1'],
+        ]);
+        $orders->cancelRemainder($purchaseOrder, $request->user(), $data['cancellation_reason'], (int) $data['receipt_count']);
+
+        return to_route('purchase-orders.show', $purchaseOrder)->with('success', 'Outstanding quantities cancelled. Purchase order closed.');
+    }
+
     public function close(Request $request, PurchaseOrder $purchaseOrder, PurchaseOrderFulfillmentService $orders): RedirectResponse
     {
         $orders->close($purchaseOrder, $request->user());
