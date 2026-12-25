@@ -3,11 +3,13 @@
 use App\Http\Controllers\MasterData\SupplierController;
 use App\Http\Controllers\Procurement\ApprovalThresholdController;
 use App\Http\Controllers\Procurement\BudgetController;
+use App\Http\Controllers\Procurement\PurchaseOrderController;
+use App\Http\Middleware\EnsurePurchaseOrdersReady;
 use Illuminate\Support\Facades\Route;
 
 /*
 |--------------------------------------------------------------------------
-| Feature 7 (Suppliers) and Feature 22 (Budget Control) routes
+| Supplier, purchase order and budget routes
 |--------------------------------------------------------------------------
 | Loaded from routes/web.php. Role names match App\Enums\Role values.
 | WRITE groups are registered before READ groups so /suppliers/create is
@@ -33,6 +35,16 @@ Route::middleware('auth')->group(function () {
     // Admin + Procurement Officer + Auditor (read-only)
     Route::middleware('role:admin,procurement_officer,auditor')->group(function () {
         Route::resource('suppliers', SupplierController::class)->only(['index', 'show']);
+    });
+
+    // Feature 9. Register /create before the order detail route.
+    Route::middleware(['role:admin,procurement_officer', EnsurePurchaseOrdersReady::class])->group(function () {
+        Route::resource('purchase-orders', PurchaseOrderController::class)
+            ->only(['create', 'store', 'edit', 'update']);
+    });
+
+    Route::middleware(['role:admin,procurement_officer,approver,auditor', EnsurePurchaseOrdersReady::class])->group(function () {
+        Route::resource('purchase-orders', PurchaseOrderController::class)->only(['index', 'show']);
     });
 
     // ---------------- Feature 22: Budget control ----------------

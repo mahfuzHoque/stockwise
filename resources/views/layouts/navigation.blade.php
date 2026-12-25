@@ -23,6 +23,11 @@
                             {{ __('Suppliers') }}
                         </x-nav-link>
                     @endif
+                    @if (Auth::user()->canViewPurchaseOrders())
+                        <x-nav-link :href="route('purchase-orders.index')" :active="request()->routeIs('purchase-orders.*')">
+                            {{ __('Purchase Orders') }}
+                        </x-nav-link>
+                    @endif
                     @if (Auth::user()->canViewBudgets())
                         <x-nav-link :href="route('budgets.index')" :active="request()->routeIs('budgets.*', 'approval-thresholds.*')">
                             {{ __('Budgets') }}
@@ -89,6 +94,11 @@
             @if (Auth::user()->canViewSuppliers())
                 <x-responsive-nav-link :href="route('suppliers.index')" :active="request()->routeIs('suppliers.*')">
                     {{ __('Suppliers') }}
+                </x-responsive-nav-link>
+            @endif
+            @if (Auth::user()->canViewPurchaseOrders())
+                <x-responsive-nav-link :href="route('purchase-orders.index')" :active="request()->routeIs('purchase-orders.*')">
+                    {{ __('Purchase Orders') }}
                 </x-responsive-nav-link>
             @endif
             @if (Auth::user()->canViewBudgets())
