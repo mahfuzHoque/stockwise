@@ -14,7 +14,8 @@
             @csrf
             <div>
                 <h3 class="text-lg font-semibold">{{ $order->supplier->name }} · {{ $order->warehouse->name }}</h3>
-                <p class="mt-1 text-gray-600">Enter only inspected, accepted units. Saving adds them to stock immediately. Leave undelivered items blank.</p>
+                <p class="mt-1 text-gray-600">Enter only inspected, accepted units from this delivery. Saving adds them to stock immediately. Leave undelivered items blank.</p>
+                <p class="mt-2 text-gray-700">Over-delivery tolerance <strong>{{ $order->tolerance_percent }}%</strong> per product across all deliveries. Extra units are rounded down.</p>
             </div>
             <div>
                 <x-input-label for="delivery_reference" value="Delivery note number" />
@@ -28,6 +29,8 @@
                             <th class="p-3">Ordered</th>
                             <th class="p-3">Received</th>
                             <th class="p-3">Outstanding</th>
+                            <th class="p-3">Variance</th>
+                            <th class="p-3">Max now</th>
                             <th class="p-3">Accepted now</th>
                         </tr>
                     </thead>
@@ -38,9 +41,12 @@
                                 <td class="p-3">{{ $item->ordered_quantity }} {{ $item->product->unit_of_measure }}</td>
                                 <td class="p-3">{{ $item->receivedQuantity() }}</td>
                                 <td class="p-3">{{ $item->outstandingQuantity() }}</td>
+                                <td class="whitespace-nowrap p-3">{{ $item->varianceLabel() }}</td>
+                                @php($allowance = $item->remainingAllowance($order->tolerance_percent))
+                                <td class="p-3 font-semibold">{{ $allowance }}</td>
                                 <td class="p-3">
-                                    @if ($item->outstandingQuantity() > 0)
-                                        <x-text-input type="number" name="quantities[{{ $item->id }}]" min="1" step="1" :max="$item->outstandingQuantity()"
+                                    @if ($allowance > 0)
+                                        <x-text-input type="number" name="quantities[{{ $item->id }}]" min="1" step="1" :max="$allowance"
                                             aria-label="Accepted units of {{ $item->product->sku }}" class="w-28 text-right text-sm" :value="old('quantities.'.$item->id)" />
                                     @else
                                         <span class="text-green-700">Complete</span>

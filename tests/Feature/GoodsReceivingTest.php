@@ -149,4 +149,31 @@ class GoodsReceivingTest extends PurchaseOrderTestCase
         $this->assertDatabaseCount('receivings', 1);
         $this->assertDatabaseCount('stock_ledgers', 2);
     }
+
+    public function test_warehouse_and_auditor_see_the_same_cumulative_variance(): void
+    {
+        $order = $this->approvedOrder();
+        $url = '/receiving/'.$order->id;
+        $this->get($url)->assertOk()->assertSee('10%')->assertSee('max="11"', false);
+        $this->deliver($order, 'FIRST', 4)->assertRedirect('/receiving');
+        $this->get('/receiving')->assertOk()->assertSee('6 missing')->assertSee('1 missing');
+        $this->get($url)->assertOk()->assertSee('6 missing')->assertSee('max="7"', false);
+        $this->deliver($order, 'SECOND', 7, 1)->assertRedirect('/receiving');
+        $this->get('/receiving')->assertOk()->assertSee('1 excess')->assertSee('Exact')
+            ->assertSee('No approved orders')->assertDontSee('12.46')->assertDontSee('1.2345');
+        $this->get('/receiving')->assertOk()->assertDontSee('Delivery totals to date');
+
+        $this->actingAs(User::factory()->create(['role' => Role::Auditor]));
+        $this->get('/purchase-orders/'.$order->id)->assertOk()->assertSee('10% per line')
+            ->assertSee('Variance')->assertSee('1 excess')->assertSee('Exact')->assertSee('12.46');
+        $this->get($url)->assertForbidden();
+    }
+
+    public function test_strict_receiving_screen_shows_the_actual_remaining_number_of_units(): void
+    {
+        $order = $this->approvedOrder(0);
+        $this->deliver($order, 'FIRST', 4)->assertSessionHasNoErrors();
+        $this->get('/receiving/'.$order->id)->assertOk()->assertSee('0%')
+            ->assertSee('6 missing')->assertSee('max="6"', false);
+    }
 }

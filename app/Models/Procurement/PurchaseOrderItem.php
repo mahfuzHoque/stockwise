@@ -42,6 +42,17 @@ class PurchaseOrderItem extends Model
         return $this->receivedQuantity() - $this->ordered_quantity;
     }
 
+    public function varianceLabel(): string
+    {
+        $difference = $this->varianceQuantity();
+
+        return match (true) {
+            $difference < 0 => abs($difference).' missing',
+            $difference > 0 => $difference.' excess',
+            default => 'Exact',
+        };
+    }
+
     public function outstandingQuantity(): int
     {
         return max(0, -$this->varianceQuantity());

@@ -24,6 +24,7 @@
             <div><dt class="text-gray-500">Destination</dt><dd class="font-semibold">{{ $order->warehouse->name }}</dd></div>
             <div><dt class="text-gray-500">Created by</dt><dd>{{ $order->creator->name }}</dd></div>
             <div><dt class="text-gray-500">Expected delivery</dt><dd>{{ $order->expected_delivery_date?->format('d M Y') ?? 'Unscheduled' }}</dd></div>
+            <div><dt class="text-gray-500">Over-delivery tolerance</dt><dd>{{ $order->tolerance_percent }}% per line</dd></div>
         </dl>
         <div class="overflow-x-auto rounded-lg bg-white shadow-sm">
             <table class="w-full text-right tabular-nums">
@@ -33,6 +34,7 @@
                         <th class="p-4">Ordered</th>
                         <th class="p-4">Received</th>
                         <th class="p-4">Outstanding</th>
+                        <th class="p-4">Variance</th>
                         <th class="p-4">Unit price</th>
                         <th class="p-4">Amount</th>
                     </tr>
@@ -44,13 +46,14 @@
                             <td class="p-4">{{ $item->ordered_quantity }} {{ $item->product->unit_of_measure }}</td>
                             <td class="p-4">{{ $item->receivedQuantity() }}</td>
                             <td class="p-4">{{ in_array($order->status, ['rejected', 'cancelled'], true) ? '—' : $item->outstandingQuantity() }}</td>
+                            <td class="whitespace-nowrap p-4">{{ $order->receipts->isEmpty() ? '—' : $item->varianceLabel() }}</td>
                             <td class="p-4">{{ $item->unit_price }}</td>
                             <td class="p-4">{{ $item->lineTotal() }}</td>
                         </tr>
                     @endforeach
                 </tbody>
                 <tfoot class="border-t bg-gray-50 font-semibold">
-                    <tr><th colspan="5" class="p-4">Order total</th><td class="p-4">{{ $order->total_amount }}</td></tr>
+                    <tr><th colspan="6" class="p-4">Order total</th><td class="p-4">{{ $order->total_amount }}</td></tr>
                 </tfoot>
             </table>
         </div>
