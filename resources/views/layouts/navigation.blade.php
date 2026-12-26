@@ -14,9 +14,7 @@
                     <x-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                         {{ __('Dashboard') }}
                     </x-nav-link>
-<<<<<<< HEAD
 
-                    <!-- ADD RIGHT HERE -->
                     <x-nav-link :href="route('warehouses.index')" :active="request()->routeIs('warehouses.*')">
                         {{ __('Warehouses') }}
                     </x-nav-link>
@@ -24,7 +22,7 @@
                     <x-nav-link :href="route('ledger.index')" :active="request()->routeIs('ledger.*')">
                         {{ __('Inventory Ledger') }}
                     </x-nav-link>
-=======
+
                     <x-nav-link :href="route('products.index')" :active="request()->routeIs('products.*')">
                         {{ __('Products') }}
                     </x-nav-link>
@@ -48,21 +46,6 @@
                             {{ __('Budgets') }}
                         </x-nav-link>
                     @endif
-
-
-                    @if (Auth::user()->hasRole('admin', 'warehouse_staff', 'procurement_officer', 'approver', 'auditor'))
-                        <x-nav-link :href="route('batches.index')" :active="request()->routeIs('batches.*')">
-                            {{ __('Batches') }}
-                        </x-nav-link>
-                    @endif
-                    @if (Route::has('audit.index') && Auth::user()->hasRole('admin', 'auditor'))
-                        <x-nav-link :href="route('audit.index')" :active="request()->routeIs('audit.*')">
-                            {{ __('Audit Log') }}
-                        </x-nav-link>
-                    @endif
-
-                    
->>>>>>> origin/main
                 </div>
             </div>
 
@@ -118,9 +101,7 @@
             <x-responsive-nav-link :href="route('dashboard')" :active="request()->routeIs('dashboard')">
                 {{ __('Dashboard') }}
             </x-responsive-nav-link>
-<<<<<<< HEAD
 
-            <!-- ADD RIGHT HERE TOO -->
             <x-responsive-nav-link :href="route('warehouses.index')" :active="request()->routeIs('warehouses.*')">
                 {{ __('Warehouses') }}
             </x-responsive-nav-link>
@@ -128,7 +109,7 @@
             <x-responsive-nav-link :href="route('ledger.index')" :active="request()->routeIs('ledger.*')">
                 {{ __('Inventory Ledger') }}
             </x-responsive-nav-link>
-=======
+
             <x-responsive-nav-link :href="route('products.index')" :active="request()->routeIs('products.*')">
                 {{ __('Products') }}
             </x-responsive-nav-link>
@@ -152,23 +133,6 @@
                     {{ __('Budgets') }}
                 </x-responsive-nav-link>
             @endif
-            
-
-            @if (Auth::user()->hasRole('admin', 'warehouse_staff', 'procurement_officer', 'approver', 'auditor'))
-                <x-responsive-nav-link :href="route('batches.index')" :active="request()->routeIs('batches.*')">
-                    {{ __('Batches') }}
-                </x-responsive-nav-link>
-            @endif
-            @if (Route::has('audit.index') && Auth::user()->hasRole('admin', 'auditor'))
-                <x-responsive-nav-link :href="route('audit.index')" :active="request()->routeIs('audit.*')">
-                    {{ __('Audit Log') }}
-                </x-responsive-nav-link>
-            @endif
-
-
-
-
->>>>>>> origin/main
         </div>
 
         <!-- Responsive Settings Options -->

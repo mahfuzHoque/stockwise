@@ -1,6 +1,5 @@
 <?php
 
-use App\Http\Controllers\Control\AuditController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\WarehouseController;
 use Illuminate\Support\Facades\Route;
@@ -30,9 +29,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
-// Audit log
-Route::get('/audit-log', [AuditController::class, 'index'])->name('audit.index');
-
 // Product viewing
 Route::middleware('role:admin,warehouse_staff,procurement_officer,approver,auditor')
     ->group(function () {
@@ -100,8 +96,6 @@ Route::post('/warehouses/{warehouse}/opening-stock', [WarehouseController::class
         });
 
 });
-
-require __DIR__.'/batches.php';
 
 require __DIR__.'/procurement.php';
 
