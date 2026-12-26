@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Analytics\DashboardController;
 use App\Http\Controllers\Control\AuditController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -11,9 +12,9 @@ Route::get('/', function () {
     return view('welcome');
 });
 
-Route::get('/dashboard', function () {
-    return view('dashboard');
-})->middleware(['auth', 'verified'])->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->middleware(['auth', 'verified'])
+    ->name('dashboard');
 
 Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
@@ -89,6 +90,8 @@ Route::post('/warehouses/{warehouse}/opening-stock', [WarehouseController::class
         });
 
 });
+
+require __DIR__.'/inventory.php';
 
 require __DIR__.'/batches.php';
 

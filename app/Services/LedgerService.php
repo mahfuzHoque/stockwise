@@ -4,39 +4,21 @@ namespace App\Services;
 
 use App\Models\Inventory\StockBalance;
 use App\Models\Inventory\StockLedger;
-use InvalidArgumentException;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
+use RuntimeException;
 
-/**
- * Feature 3 - Real-Time Inventory Ledger.
- *
- * The single place every stock change in StockWise must go through. Before
- * this service existed, three different controllers
- * (TransferController::dispatch/receive, WarehouseController::addOpeningStock)
- * each wrote to `stock_ledgers` directly, with their own copy-pasted logic -
- * and one of them (dispatch()) had a sign bug (see the Feature 3 migration's
- * doc-block). All three have been refactored to call post() instead.
- *
- * post() does three things atomically:
- *   1. Appends one row to stock_ledgers (the permanent, append-only audit
- *      trail - never updated or deleted, only reversed).
- *   2. Keeps `stock_balances.on_hand` reconciled with the ledger so existing
- *      features that read StockBalance (Transfers, the Warehouse show page)
- *      keep working without changes.
- *   3. Re-evaluates the Feature 5 low-stock alert for that product+warehouse.
- */
 class LedgerService
 {
-    public function __construct(private readonly AlertService $alerts) {}
+    private readonly StockAvailabilityService $availability;
 
-    /**
-     * Post one ledger entry and return it.
-     *
-     * @throws InvalidArgumentException when $type is unknown, $quantity is
-     *         zero, or the sign of $quantity doesn't match the direction
-     *         implied by $type (this is what prevents the old sign bug from
-     *         ever coming back).
-     */
+    public function __construct(
+        private readonly AlertService $alerts,
+        ?StockAvailabilityService $availability = null,
+    ) {
+        $this->availability = $availability ?? new StockAvailabilityService;
+    }
+
     public function post(
         int $productId,
         int $warehouseId,
@@ -71,6 +53,8 @@ class LedgerService
             $notes,
             $unitCost,
         ) {
+            $this->enforceAvailabilityForOutboundMovement($productId, $warehouseId, $type, $quantity);
+
             $ledger = StockLedger::create([
                 'product_id' => $productId,
                 'warehouse_id' => $warehouseId,
@@ -93,18 +77,6 @@ class LedgerService
         });
     }
 
-    /**
-     * Post a reversing entry for an existing ledger row: a new row with the
-     * negated quantity, referencing the original. The original row is never
-     * touched (append-only).
-     *
-     * Reversals are always posted as `adjustment` entries, because the
-     * original's type (e.g. `receipt`, which must be positive) would reject
-     * a negated quantity - an adjustment is allowed to move stock in either
-     * direction, which is exactly what a correction is.
-     *
-     * @throws InvalidArgumentException when the entry is already reversed.
-     */
     public function reverse(int $ledgerId, int $userId, ?string $notes = null): StockLedger
     {
         return DB::transaction(function () use ($ledgerId, $userId, $notes) {
@@ -137,6 +109,31 @@ class LedgerService
         });
     }
 
+    private function enforceAvailabilityForOutboundMovement(
+        int $productId,
+        int $warehouseId,
+        string $type,
+        int $quantity,
+    ): void {
+        $requestType = match ($type) {
+            StockLedger::TYPE_ISSUE => StockAvailabilityCheckResult::REQUEST_TYPE_ISSUE,
+            StockLedger::TYPE_TRANSFER_OUT => StockAvailabilityCheckResult::REQUEST_TYPE_TRANSFER,
+            default => null,
+        };
+
+        if ($requestType === null) {
+            return;
+        }
+
+        $this->availability->ensureRequestIsAllowed(
+            productId: $productId,
+            warehouseId: $warehouseId,
+            requestType: $requestType,
+            requestedQuantity: abs($quantity),
+            lockForUpdate: true,
+        );
+    }
+
     private function assertSignMatchesType(string $type, int $quantity): void
     {
         $mustBePositive = in_array($type, [StockLedger::TYPE_RECEIPT, StockLedger::TYPE_TRANSFER_IN], true);
@@ -149,8 +146,6 @@ class LedgerService
         if ($mustBeNegative && $quantity > 0) {
             throw new InvalidArgumentException("Ledger type [{$type}] requires a negative quantity (outgoing stock).");
         }
-
-        // TYPE_ADJUSTMENT: either sign is allowed (a correction can go either way).
     }
 
     private function applyToStockBalance(int $productId, int $warehouseId, int $delta): void
@@ -172,7 +167,7 @@ class LedgerService
 
         $balance->on_hand = (float) $balance->on_hand + $delta;
         if (! $balance->save()) {
-            throw new \RuntimeException('The stock balance update failed.');
+            throw new RuntimeException('The stock balance update failed.');
         }
     }
 }

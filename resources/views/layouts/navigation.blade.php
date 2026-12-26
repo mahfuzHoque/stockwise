@@ -18,6 +18,16 @@
                     <x-nav-link :href="route('products.index')" :active="request()->routeIs('products.*')">
                         {{ __('Products') }}
                     </x-nav-link>
+                    @if (Auth::user()->canViewStockAvailability())
+                        <x-nav-link :href="route('stock-availability.index')" :active="request()->routeIs('stock-availability.*')">
+                            {{ __('Availability') }}
+                        </x-nav-link>
+                    @endif
+                    @if (Auth::user()->canViewAlerts())
+                        <x-nav-link :href="route('alerts.index')" :active="request()->routeIs('alerts.*', 'reorder-rules.*')">
+                            {{ __('Alerts') }}
+                        </x-nav-link>
+                    @endif
                     @if (Auth::user()->canViewSuppliers())
                         <x-nav-link :href="route('suppliers.index')" :active="request()->routeIs('suppliers.*')">
                             {{ __('Suppliers') }}
@@ -110,6 +120,16 @@
             <x-responsive-nav-link :href="route('products.index')" :active="request()->routeIs('products.*')">
                 {{ __('Products') }}
             </x-responsive-nav-link>
+            @if (Auth::user()->canViewStockAvailability())
+                <x-responsive-nav-link :href="route('stock-availability.index')" :active="request()->routeIs('stock-availability.*')">
+                    {{ __('Availability') }}
+                </x-responsive-nav-link>
+            @endif
+            @if (Auth::user()->canViewAlerts())
+                <x-responsive-nav-link :href="route('alerts.index')" :active="request()->routeIs('alerts.*', 'reorder-rules.*')">
+                    {{ __('Alerts') }}
+                </x-responsive-nav-link>
+            @endif
             @if (Auth::user()->canViewSuppliers())
                 <x-responsive-nav-link :href="route('suppliers.index')" :active="request()->routeIs('suppliers.*')">
                     {{ __('Suppliers') }}

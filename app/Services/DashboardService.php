@@ -4,42 +4,15 @@ namespace App\Services;
 
 use App\Enums\Role;
 use App\Models\Inventory\Alert;
+use App\Models\Inventory\Batch;
 use App\Models\Inventory\StockLedger;
 use App\Models\Inventory\Transfer;
+use App\Models\Procurement\ApprovalThreshold;
+use App\Models\Procurement\PurchaseOrder;
 use App\Models\User;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Schema;
 
-/**
- * Feature 25 - Operational Dashboard.
- *
- * All aggregation lives here so DashboardController stays a one-liner and
- * the Blade views contain no queries, per the spec.
- *
- * IMPORTANT - read this before changing widget visibility or queries.
- * ----------------------------------------------------------------------
- * Two of the five widgets this feature asks for depend on features that, on
- * inspection of the codebase, are NOT actually implemented yet despite being
- * listed as done:
- *
- *   - Near-Expiry Batches needs a `batches` table / Batch model (Feature 15).
- *     Neither exists anywhere in the codebase (no migration, no model).
- *   - Pending POs & Approvals and the PO half of Expected Deliveries need a
- *     real `purchase_orders` table with a status column (Feature 9/10/11).
- *     The existing `purchase_orders` migration only creates `id` and
- *     `timestamps()` - there is no status, supplier, or total column yet,
- *     and PurchaseOrderController/ReceivingController are empty stubs.
- *
- * Rather than guessing at a schema your teammates haven't built yet, every
- * method below checks Schema::hasTable()/hasColumn() first and returns
- * `available => false` with a human-readable reason when the dependency
- * isn't there. The Blade partials render a "not available yet" placeholder
- * in that case instead of an empty table. THE MOMENT a teammate adds a real
- * `batches` table (with a Product/Warehouse FK and an `expiry_date` column)
- * or a real `purchase_orders.status` column, these methods will start
- * returning live data automatically - no dashboard code changes needed,
- * as long as the column names match what's documented in each method below.
- */
 class DashboardService
 {
     private const RECENT_ACTIVITY_LIMIT = 10;
@@ -49,21 +22,14 @@ class DashboardService
         'warehouse_staff' => ['low_stock_alerts', 'near_expiry_batches', 'expected_deliveries', 'recent_activity'],
         'procurement_officer' => ['low_stock_alerts', 'pending_pos', 'expected_deliveries'],
         'approver' => ['pending_pos', 'low_stock_alerts'],
+        'senior_manager' => ['pending_pos', 'low_stock_alerts', 'expected_deliveries'],
         'auditor' => ['low_stock_alerts', 'near_expiry_batches', 'pending_pos', 'expected_deliveries', 'recent_activity'],
     ];
 
-    /**
-     * Build everything the dashboard view needs for one user in one pass:
-     * which widgets they may see, each widget's data, and whether action
-     * buttons should render (Auditor is read-only everywhere).
-     *
-     * @return array{widgets: string[], can_act: bool, data: array<string, mixed>}
-     */
     public function buildForUser(User $user): array
     {
         $roleValue = $user->role?->value;
         $widgets = self::WIDGET_VISIBILITY[$roleValue] ?? [];
-
         $data = [];
 
         if (in_array('low_stock_alerts', $widgets, true)) {
@@ -87,19 +53,17 @@ class DashboardService
         }
 
         return [
+            'role_label' => $user->role?->label() ?? 'Unassigned Role',
             'widgets' => $widgets,
-            'can_act' => ! $user->hasRole(Role::Auditor),
+            'can_act' => ! $user->hasRole(Role::Auditor) && $user->role !== null,
             'data' => $data,
         ];
     }
 
-    /**
-     * Widget 1: Low-Stock Alerts (Feature 5). Fully live.
-     */
     public function lowStockAlerts(int $limit = 10): array
     {
         $items = Alert::active()
-            ->with(['product', 'warehouse'])
+            ->with(['product:id,sku,name', 'warehouse:id,code,name'])
             ->latest('triggered_at')
             ->limit($limit)
             ->get();
@@ -111,37 +75,31 @@ class DashboardService
         ];
     }
 
-    /**
-     * Widget 2: Near-Expiry Batches (Feature 15). Not implemented in the
-     * codebase yet - see the class doc-block. Expected contract once it is:
-     * a `batches` table with at least `product_id`, `warehouse_id`,
-     * `expiry_date`, `quantity`, and a `status` column whose values include
-     * something like 'near_expiry' and 'expired'.
-     */
     public function nearExpiryBatches(int $limit = 10): array
     {
-        if (! Schema::hasTable('batches')) {
+        if (! Schema::hasTable('batches') || ! Schema::hasColumn('batches', 'status') || ! Schema::hasColumn('batches', 'expiry_date')) {
             return [
                 'available' => false,
                 'items' => collect(),
                 'count' => 0,
-                'reason' => 'Feature 15 (Batch Expiry Tracking) has not been implemented yet - there is no "batches" table in the database.',
+                'reason' => 'Batch expiry tracking data is currently unavailable.',
             ];
         }
 
-        // Defensive even once the table exists: don't assume column names
-        // that haven't been confirmed.
-        if (! Schema::hasColumn('batches', 'status') || ! Schema::hasColumn('batches', 'expiry_date')) {
-            return [
-                'available' => false,
-                'items' => collect(),
-                'count' => 0,
-                'reason' => 'A "batches" table exists but is missing the expected "status"/"expiry_date" columns.',
-            ];
-        }
+        $windowEnd = now()->startOfDay()->addDays((int) config('batch.near_expiry_days', 30))->toDateString();
 
-        $items = DB::table('batches')
-            ->whereIn('status', ['near_expiry', 'expired'])
+        $query = Batch::query()
+            ->where(function (Builder $builder) use ($windowEnd) {
+                $builder->whereIn('status', [Batch::STATUS_NEAR_EXPIRY, Batch::STATUS_EXPIRED])
+                    ->orWhere(function (Builder $activeNearExpiry) use ($windowEnd) {
+                        $activeNearExpiry->where('status', Batch::STATUS_ACTIVE)
+                            ->whereNotNull('expiry_date')
+                            ->whereDate('expiry_date', '<=', $windowEnd);
+                    });
+            });
+
+        $items = (clone $query)
+            ->with(['product:id,sku,name', 'warehouse:id,code,name'])
             ->orderBy('expiry_date')
             ->limit($limit)
             ->get();
@@ -149,17 +107,10 @@ class DashboardService
         return [
             'available' => true,
             'items' => $items,
-            'count' => DB::table('batches')->whereIn('status', ['near_expiry', 'expired'])->count(),
+            'count' => (clone $query)->count(),
         ];
     }
 
-    /**
-     * Widget 3: Pending POs & Approvals (Features 9 and 22). Not implemented
-     * in the codebase yet - see the class doc-block. Expected contract once
-     * it is: a `purchase_orders` table with a `status` column whose values
-     * include 'submitted', plus whatever column records a budget/threshold
-     * escalation (e.g. `requires_approval_role`).
-     */
     public function pendingPurchaseOrders(int $limit = 10): array
     {
         if (! Schema::hasTable('purchase_orders') || ! Schema::hasColumn('purchase_orders', 'status')) {
@@ -167,12 +118,14 @@ class DashboardService
                 'available' => false,
                 'items' => collect(),
                 'count' => 0,
-                'reason' => 'Feature 9 (Purchase Orders) has not been implemented yet - the "purchase_orders" table has no "status" column.',
+                'reason' => 'Purchase order data is currently unavailable.',
             ];
         }
 
-        $items = DB::table('purchase_orders')
+        $items = PurchaseOrder::query()
+            ->with(['supplier:id,name', 'warehouse:id,code,name', 'submitter:id,name'])
             ->where('status', 'submitted')
+            ->orderByDesc('submitted_at')
             ->orderByDesc('created_at')
             ->limit($limit)
             ->get();
@@ -180,59 +133,58 @@ class DashboardService
         return [
             'available' => true,
             'items' => $items,
-            'count' => DB::table('purchase_orders')->where('status', 'submitted')->count(),
+            'count' => PurchaseOrder::where('status', 'submitted')->count(),
+            'role_labels' => ApprovalThreshold::ROLES,
         ];
     }
 
-    /**
-     * Widget 4: Expected Deliveries (Features 9, 10, 11). Half-live: the
-     * Warehouse Transfer side (Feature 13) is fully implemented, so
-     * in-transit/partially-received transfers are shown for real. The
-     * Purchase Order side is not implemented yet (see class doc-block) and
-     * degrades to a placeholder.
-     */
     public function expectedDeliveries(int $limit = 10): array
     {
-        $transfers = Transfer::with(['sourceWarehouse', 'destinationWarehouse'])
-            ->whereIn('status', [Transfer::STATUS_IN_TRANSIT, Transfer::STATUS_PARTIALLY_RECEIVED])
+        $transferStatuses = [Transfer::STATUS_IN_TRANSIT, Transfer::STATUS_PARTIALLY_RECEIVED];
+
+        $transfers = Transfer::query()
+            ->with(['sourceWarehouse:id,code,name', 'destinationWarehouse:id,code,name'])
+            ->whereIn('status', $transferStatuses)
             ->latest('dispatched_at')
             ->limit($limit)
             ->get();
 
+        $transfersCount = Transfer::whereIn('status', $transferStatuses)->count();
         $poAvailable = Schema::hasTable('purchase_orders') && Schema::hasColumn('purchase_orders', 'status');
-
         $purchaseOrders = collect();
         $poCount = 0;
 
         if ($poAvailable) {
-            $purchaseOrders = DB::table('purchase_orders')
-                ->whereIn('status', ['approved', 'partially_received'])
-                ->orderByDesc('created_at')
+            $poStatuses = ['approved', 'partially_received'];
+
+            $purchaseOrders = PurchaseOrder::query()
+                ->with(['supplier:id,name', 'warehouse:id,code,name'])
+                ->whereIn('status', $poStatuses)
+                ->orderByRaw('expected_delivery_date IS NULL, expected_delivery_date ASC')
                 ->limit($limit)
                 ->get();
 
-            $poCount = DB::table('purchase_orders')->whereIn('status', ['approved', 'partially_received'])->count();
+            $poCount = PurchaseOrder::whereIn('status', $poStatuses)->count();
         }
 
         return [
-            'available' => true, // the widget itself always renders; the PO section inside it may not
+            'available' => true,
             'transfers' => $transfers,
-            'transfers_count' => Transfer::whereIn('status', [Transfer::STATUS_IN_TRANSIT, Transfer::STATUS_PARTIALLY_RECEIVED])->count(),
+            'transfers_count' => $transfersCount,
             'purchase_orders_available' => $poAvailable,
             'purchase_orders' => $purchaseOrders,
             'purchase_orders_count' => $poCount,
-            'purchase_orders_reason' => 'Feature 9 (Purchase Orders) has not been implemented yet.',
-            'count' => Transfer::whereIn('status', [Transfer::STATUS_IN_TRANSIT, Transfer::STATUS_PARTIALLY_RECEIVED])->count() + $poCount,
+            'purchase_orders_reason' => 'Purchase order data is currently unavailable.',
+            'count' => $transfersCount + $poCount,
         ];
     }
 
-    /**
-     * Widget 5: Recent Warehouse Activity (Feature 3). Fully live.
-     */
     public function recentActivity(int $limit = self::RECENT_ACTIVITY_LIMIT): array
     {
-        $items = StockLedger::with(['product', 'warehouse', 'user'])
+        $items = StockLedger::query()
+            ->with(['product:id,sku,name', 'warehouse:id,code,name', 'user:id,name'])
             ->latest('created_at')
+            ->latest('id')
             ->limit($limit)
             ->get();
 
