@@ -5,13 +5,6 @@ namespace App\Http\Requests;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/**
- * Feature 5 - validates creating/editing a minimum stock level for one
- * product + warehouse pair, including the unique-pair rule (ignoring the
- * current row on update). The database also has a unique index on this
- * pair, so a race condition still fails safely with a DB exception even if
- * this check is somehow bypassed.
- */
 class ReorderRuleRequest extends FormRequest
 {
     public function authorize(): bool
@@ -32,9 +25,7 @@ class ReorderRuleRequest extends FormRequest
                     ->where(fn ($query) => $query->where('warehouse_id', $this->input('warehouse_id')))
                     ->ignore($ruleId),
             ],
-
             'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
-
             'min_level' => ['required', 'integer', 'min:0'],
         ];
     }

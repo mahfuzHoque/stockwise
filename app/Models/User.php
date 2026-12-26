@@ -107,15 +107,32 @@ class User extends Authenticatable
         return $this->hasRole(Role::Admin, Role::WarehouseStaff, Role::Auditor, Role::Approver);
     }
 
-    /** Feature 5: create/edit reorder (minimum stock) rules. */
+    public function canViewStockAvailability(): bool
+    {
+        return $this->hasRole(
+            Role::Admin,
+            Role::WarehouseStaff,
+            Role::ProcurementOfficer,
+            Role::Approver,
+            Role::SeniorManager,
+            Role::Auditor,
+        );
+    }
+
     public function canManageAlerts(): bool
     {
         return $this->hasRole(Role::Admin, Role::WarehouseStaff, Role::ProcurementOfficer);
     }
 
-    /** Feature 5: view alerts and reorder rules (read-only). */
     public function canViewAlerts(): bool
     {
-        return $this->hasRole(Role::Admin, Role::WarehouseStaff, Role::ProcurementOfficer, Role::Auditor);
+        return $this->hasRole(
+            Role::Admin,
+            Role::WarehouseStaff,
+            Role::ProcurementOfficer,
+            Role::Approver,
+            Role::SeniorManager,
+            Role::Auditor,
+        );
     }
 }
