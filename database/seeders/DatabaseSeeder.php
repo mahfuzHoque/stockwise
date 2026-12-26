@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -20,6 +21,16 @@ class DatabaseSeeder extends Seeder
         User::factory()->create([
             'name' => 'Test User',
             'email' => 'test@example.com',
+            'role' => Role::Admin,
+        ]);
+
+        $this->call([
+            RoleUserSeeder::class,         // one demo user per role
+            SupplierSeeder::class,         // Feature 7 (also creates demo products)
+            WarehouseSeeder::class,        // prerequisite for the two seeders below (was missing)
+            StockLedgerSeeder::class,      // Feature 3
+            ReorderRuleAlertSeeder::class, // Feature 5 (must run after StockLedgerSeeder)
+            BudgetSeeder::class,           // Feature 22
         ]);
     }
 }
