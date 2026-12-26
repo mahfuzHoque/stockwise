@@ -86,6 +86,8 @@ Route::post('/warehouses/{warehouse}/opening-stock', [WarehouseController::class
 
 });
 
+require __DIR__.'/batches.php';
+
 require __DIR__.'/procurement.php';
 
 require __DIR__.'/auth.php';
