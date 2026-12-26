@@ -74,10 +74,32 @@ class ProductController extends Controller
 
     public function deactivate(Product $product): RedirectResponse
     {
+        if (! $product->isActive()) {
+            return redirect()
+                ->route('products.index')
+                ->with('error', 'Only active products can be deactivated.');
+        }
+
         $product->deactivate();
 
         return redirect()
             ->route('products.index')
             ->with('success', 'Product deactivated successfully.');
+    }
+
+    public function activate(Product $product): RedirectResponse
+    {
+        if ($product->status !== Product::STATUS_INACTIVE) {
+            return redirect()
+                ->route('products.index')
+                ->with('error', 'Only inactive products can be activated.');
+        }
+
+        $product->status = Product::STATUS_ACTIVE;
+        $product->save();
+
+        return redirect()
+            ->route('products.index')
+            ->with('success', 'Product activated successfully.');
     }
 }

@@ -33,7 +33,12 @@ class SupplierSeeder extends Seeder
         $created = [];
         Product::unguarded(function () use ($products, &$created) {
             foreach ($products as $row) {
-                $created[] = Product::firstOrCreate(['sku' => $row['sku']], ['name' => $row['name'], 'status' => 'active']);
+              $created[] = Product::firstOrCreate(['sku' => $row['sku']], [
+    'name' => $row['name'],
+    'status' => 'active',
+    'category' => 'Electronics',
+    'unit_of_measure' => 'pcs',
+]);
             }
         });
 

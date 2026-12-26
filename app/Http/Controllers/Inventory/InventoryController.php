@@ -3,9 +3,130 @@
 namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\StockLedgerRequest;
+use App\Models\Inventory\StockLedger;
+use App\Models\MasterData\Product;
+use App\Models\MasterData\Warehouse;
+use App\Models\User;
+use App\Services\LedgerService;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\View\View;
+use InvalidArgumentException;
 
+/**
+ * Feature 3 - Real-Time Inventory Ledger.
+ *
+ * No update()/destroy() methods exist here on purpose - corrections are
+ * made only through reverse(), which posts a new row. This, together with
+ * the updating()/deleting() guards on the StockLedger model itself, is what
+ * the spec means by "block update and delete operations in both the model
+ * and controller." Access is enforced by the `role:` route middleware
+ * (view: admin, warehouse_staff, auditor, approver; manage/reverse: admin,
+ * warehouse_staff only) and re-checked in StockLedgerRequest::authorize().
+ */
 class InventoryController extends Controller
 {
-    //
+    public function index(Request $request): View
+    {
+        $filters = $request->only(['product_id', 'warehouse_id', 'type', 'user_id', 'date_from', 'date_to']);
+
+        $entries = StockLedger::query()
+            ->filter($filters)
+            ->with(['product:id,sku,name', 'warehouse:id,name', 'user:id,name'])
+            ->latest('created_at')
+            ->paginate(20)
+            ->withQueryString();
+
+        $stockOnHand = null;
+        if (! empty($filters['product_id']) && ! empty($filters['warehouse_id'])) {
+            $stockOnHand = StockLedger::stockOnHand((int) $filters['product_id'], (int) $filters['warehouse_id']);
+        }
+
+        $stockOnHandSummary = StockLedger::query()
+            ->selectRaw('product_id, warehouse_id, SUM(quantity) as on_hand')
+            ->groupBy('product_id', 'warehouse_id')
+            ->with(['product:id,sku,name', 'warehouse:id,name'])
+            ->orderBy('product_id')
+            ->limit(50)
+            ->get();
+
+        return view('ledger.index', [
+            'entries' => $entries,
+            'filters' => $filters,
+            'stockOnHand' => $stockOnHand,
+            'stockOnHandSummary' => $stockOnHandSummary,
+            'products' => Product::orderBy('name')->get(['id', 'sku', 'name']),
+            'warehouses' => Warehouse::orderBy('name')->get(['id', 'name']),
+            'types' => StockLedger::TYPES,
+            'users' => User::orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function show(StockLedger $ledger): View
+    {
+        $ledger->load(['product', 'warehouse', 'user', 'reversedEntry.product', 'reversedEntry.warehouse']);
+
+        return view('ledger.show', [
+            'ledger' => $ledger,
+            'hasBeenReversed' => $ledger->hasBeenReversed(),
+            'stockOnHand' => StockLedger::stockOnHand($ledger->product_id, $ledger->warehouse_id),
+        ]);
+    }
+
+    public function create(): View
+    {
+        // Matches TransferController::create()'s convention: only active
+        // products/warehouses are offered when posting a NEW movement.
+        return view('ledger.create', [
+            'products' => Product::active()->orderBy('name')->get(['id', 'sku', 'name']),
+            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+        ]);
+    }
+
+    public function store(StockLedgerRequest $request, LedgerService $ledgerService): RedirectResponse
+    {
+        $validated = $request->validated();
+        $magnitude = (int) $validated['quantity'];
+
+        $signedQuantity = match ($validated['type']) {
+            StockLedger::TYPE_ISSUE => -$magnitude,
+            StockLedger::TYPE_ADJUSTMENT => ($validated['direction'] ?? 'increase') === 'decrease' ? -$magnitude : $magnitude,
+        };
+
+        $ledger = $ledgerService->post(
+            productId: (int) $validated['product_id'],
+            warehouseId: (int) $validated['warehouse_id'],
+            type: $validated['type'],
+            quantity: $signedQuantity,
+            referenceType: 'manual_entry',
+            referenceId: null,
+            userId: $request->user()->id,
+            locationId: $validated['location_id'] ?? null,
+            notes: $validated['notes'] ?? null,
+        );
+
+        return redirect()
+            ->route('ledger.show', $ledger)
+            ->with('success', 'Ledger entry posted successfully.');
+    }
+
+    public function reverse(Request $request, StockLedger $ledger, LedgerService $ledgerService): RedirectResponse
+    {
+        abort_unless($request->user()->canManageLedger(), 403);
+
+        $request->validate([
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        try {
+            $reversal = $ledgerService->reverse($ledger->id, $request->user()->id, $request->input('notes'));
+        } catch (InvalidArgumentException $e) {
+            return back()->withErrors(['reverse' => $e->getMessage()]);
+        }
+
+        return redirect()
+            ->route('ledger.show', $reversal)
+            ->with('success', "Reversal posted for ledger entry #{$ledger->id}.");
+    }
 }

@@ -52,6 +52,14 @@ class User extends Authenticatable
 
         return false;
     }
+    public function canManageProducts(): bool
+{
+    return $this->hasRole(
+        Role::Admin,
+        Role::WarehouseStaff,
+        Role::ProcurementOfficer
+    );
+}
 
     /** Feature 7: create/edit/activate suppliers and manage their products. */
     public function canManageSuppliers(): bool
@@ -65,6 +73,16 @@ class User extends Authenticatable
         return $this->hasRole(Role::Admin, Role::ProcurementOfficer, Role::Auditor);
     }
 
+    public function canManagePurchaseOrders(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::ProcurementOfficer);
+    }
+
+    public function canViewPurchaseOrders(): bool
+    {
+        return $this->canManagePurchaseOrders() || $this->hasRole(Role::Approver, Role::SeniorManager, Role::Auditor);
+    }
+
     /** Feature 22: create/edit/deactivate budgets and configure approval thresholds. */
     public function canManageBudgets(): bool
     {
@@ -75,5 +93,46 @@ class User extends Authenticatable
     public function canViewBudgets(): bool
     {
         return $this->hasRole(Role::Admin, Role::Approver, Role::ProcurementOfficer, Role::Auditor);
+    }
+
+    /** Feature 3: post manual ledger entries and reversals. */
+    public function canManageLedger(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::WarehouseStaff);
+    }
+
+    /** Feature 3: view ledger entries and stock on hand (read-only). */
+    public function canViewLedger(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::WarehouseStaff, Role::Auditor, Role::Approver);
+    }
+
+    public function canViewStockAvailability(): bool
+    {
+        return $this->hasRole(
+            Role::Admin,
+            Role::WarehouseStaff,
+            Role::ProcurementOfficer,
+            Role::Approver,
+            Role::SeniorManager,
+            Role::Auditor,
+        );
+    }
+
+    public function canManageAlerts(): bool
+    {
+        return $this->hasRole(Role::Admin, Role::WarehouseStaff, Role::ProcurementOfficer);
+    }
+
+    public function canViewAlerts(): bool
+    {
+        return $this->hasRole(
+            Role::Admin,
+            Role::WarehouseStaff,
+            Role::ProcurementOfficer,
+            Role::Approver,
+            Role::SeniorManager,
+            Role::Auditor,
+        );
     }
 }
