@@ -38,20 +38,6 @@
                             {{ __('Budgets') }}
                         </x-nav-link>
                     @endif
-
-
-                    @if (Auth::user()->hasRole('admin', 'warehouse_staff', 'procurement_officer', 'approver', 'auditor'))
-                        <x-nav-link :href="route('batches.index')" :active="request()->routeIs('batches.*')">
-                            {{ __('Batches') }}
-                        </x-nav-link>
-                    @endif
-                    @if (Route::has('audit.index') && Auth::user()->hasRole('admin', 'auditor'))
-                        <x-nav-link :href="route('audit.index')" :active="request()->routeIs('audit.*')">
-                            {{ __('Audit Log') }}
-                        </x-nav-link>
-                    @endif
-
-                    
                 </div>
             </div>
 
@@ -130,22 +116,6 @@
                     {{ __('Budgets') }}
                 </x-responsive-nav-link>
             @endif
-            
-
-            @if (Auth::user()->hasRole('admin', 'warehouse_staff', 'procurement_officer', 'approver', 'auditor'))
-                <x-responsive-nav-link :href="route('batches.index')" :active="request()->routeIs('batches.*')">
-                    {{ __('Batches') }}
-                </x-responsive-nav-link>
-            @endif
-            @if (Route::has('audit.index') && Auth::user()->hasRole('admin', 'auditor'))
-                <x-responsive-nav-link :href="route('audit.index')" :active="request()->routeIs('audit.*')">
-                    {{ __('Audit Log') }}
-                </x-responsive-nav-link>
-            @endif
-
-
-
-
         </div>
 
         <!-- Responsive Settings Options -->
