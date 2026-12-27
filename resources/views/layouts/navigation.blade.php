@@ -27,7 +27,7 @@
                         </x-nav-link>
                     @endif
                     @if (Auth::user()->canViewAlerts())
-                        <x-nav-link :href="route('alerts.index')" :active="request()->routeIs('alerts.*', 'reorder-rules.*')">
+                        <x-nav-link :href="route('alerts.index')" :active="request()->routeIs('alerts.*', 'reorder-rules.*', 'reorder-planning.*')">
                             {{ __('Alerts') }}
                         </x-nav-link>
                     @endif
@@ -142,7 +142,7 @@
                 </x-responsive-nav-link>
             @endif
             @if (Auth::user()->canViewAlerts())
-                <x-responsive-nav-link :href="route('alerts.index')" :active="request()->routeIs('alerts.*', 'reorder-rules.*')">
+                <x-responsive-nav-link :href="route('alerts.index')" :active="request()->routeIs('alerts.*', 'reorder-rules.*', 'reorder-planning.*')">
                     {{ __('Alerts') }}
                 </x-responsive-nav-link>
             @endif

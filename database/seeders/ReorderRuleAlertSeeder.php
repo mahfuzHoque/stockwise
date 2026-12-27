@@ -49,19 +49,20 @@ class ReorderRuleAlertSeeder extends Seeder
         $cable = Product::where('sku', 'DEMO-003')->firstOrFail();
 
         $rules = [
-            // [product, warehouse, min_level]
-            [$cable, $dhaka, 10], // available 3 -> stays ACTIVE
-            [$bolt, $dhaka, 40],  // available 35 -> ACTIVE, then resolved below
-            [$bolt, $ctg, 20],    // available 15 -> stays ACTIVE
-            [$widget, $dhaka, 50],// available 70 -> healthy, no alert
-            [$widget, $ctg, 20],  // available 40 -> healthy, no alert
+            // [product, warehouse, min_level, max_level]
+            [$cable, $dhaka, 10, 40], // available 3 -> stays ACTIVE
+            [$bolt, $dhaka, 40, 120],  // available 35 -> ACTIVE, then resolved below
+            [$bolt, $ctg, 20, 60],    // available 15 -> stays ACTIVE
+            [$widget, $dhaka, 50, 150],// available 70 -> healthy, no alert
+            [$widget, $ctg, 20, 80],  // available 40 -> healthy, no alert
         ];
 
-        foreach ($rules as [$product, $warehouse, $minLevel]) {
+        foreach ($rules as [$product, $warehouse, $minLevel, $maxLevel]) {
             $rule = ReorderRule::create([
                 'product_id' => $product->id,
                 'warehouse_id' => $warehouse->id,
                 'min_level' => $minLevel,
+                'max_level' => $maxLevel,
             ]);
 
             $alertService->evaluate($rule->product_id, $rule->warehouse_id);

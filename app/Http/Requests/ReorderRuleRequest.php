@@ -27,6 +27,7 @@ class ReorderRuleRequest extends FormRequest
             ],
             'warehouse_id' => ['required', 'integer', 'exists:warehouses,id'],
             'min_level' => ['required', 'integer', 'min:0'],
+            'max_level' => ['nullable', 'integer', 'gt:min_level', 'max:99999999'],
         ];
     }
 
@@ -35,6 +36,7 @@ class ReorderRuleRequest extends FormRequest
         return [
             'product_id.unique' => 'A reorder rule already exists for this product and warehouse.',
             'min_level.min' => 'Minimum level must be zero or greater.',
+            'max_level.gt' => 'Maximum level must be higher than the minimum level.',
         ];
     }
 }
