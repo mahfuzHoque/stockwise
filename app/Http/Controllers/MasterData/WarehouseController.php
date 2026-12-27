@@ -139,12 +139,6 @@ class WarehouseController extends Controller
             // LedgerService posts the ledger row AND creates/increments
             // StockBalance.on_hand for us - no manual balance write needed
             // here any more (see Feature 3 integration notes).
-            //
-            // NOTE: Feature 3's ledger schema has no unit_cost column, so
-            // the optional unit cost entered on this form is no longer
-            // persisted onto the ledger row (it previously was). If cost
-            // tracking on stock movements matters, extend
-            // LedgerService::post() to accept and store it.
             $this->ledgerService->post(
                 productId: $product->id,
                 warehouseId: $lockedWarehouse->id,
@@ -154,6 +148,7 @@ class WarehouseController extends Controller
                 referenceType: 'opening_stock',
                 referenceId: null,
                 userId: $request->user()->id,
+                unitCost: isset($validated['unit_cost']) ? (string) $validated['unit_cost'] : null,
             );
         });
 

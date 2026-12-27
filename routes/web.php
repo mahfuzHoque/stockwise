@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Analytics\DashboardController;
+use App\Http\Controllers\Analytics\ReportController;
 use App\Http\Controllers\Control\AuditController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
@@ -22,6 +23,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+// Reports. ReportService decides which roles may open each one.
+Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+Route::get('/reports/{report}', [ReportController::class, 'show'])->name('reports.show');
+Route::get('/reports/{report}/export/{format}', [ReportController::class, 'export'])
+    ->whereIn('format', ['csv', 'pdf'])->name('reports.export');
+
 // Audit log
 Route::get('/audit-log', [AuditController::class, 'index'])->name('audit.index');
 
