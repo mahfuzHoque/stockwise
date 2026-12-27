@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\Inventory\StockBalance;
 use App\Models\Inventory\StockLedger;
 use App\Models\Procurement\Budget;
+use App\Models\Procurement\Inspection;
 use App\Models\Procurement\PurchaseOrder;
+use App\Models\Procurement\PurchaseOrderItem;
 use App\Models\Procurement\Receiving;
 use App\Models\Procurement\ReceivingItem;
 use App\Models\User;
@@ -48,7 +50,10 @@ class PurchaseOrderFulfillmentService
         DB::transaction(function () use ($order, $user, $reason, $receiptCount) {
             // Receiving locks this same order before it can add another delivery.
             $locked = PurchaseOrder::lockForUpdate()->findOrFail($order->id);
-            $locked->load('items.receiptLines');
+            $locked->load(['items.receiptLines', 'items.inspections', 'receipts']);
+            if ($locked->hasHeldUnits()) {
+                throw ValidationException::withMessages(['status' => 'Release or reject the quarantined units first.']);
+            }
             if (! $locked->canCancelRemainder()) {
                 throw ValidationException::withMessages(['status' => 'Only a partially received order with outstanding items can be closed this way.']);
             }
@@ -102,6 +107,9 @@ class PurchaseOrderFulfillmentService
             if (! $locked->canTransitionTo('closed') || ! $locked->load('items.receiptLines')->fullyReceived()) {
                 throw ValidationException::withMessages(['status' => 'Every line must be fully received before closing.']);
             }
+            if ($locked->hasHeldUnits()) {
+                throw ValidationException::withMessages(['status' => 'Release or reject the quarantined units first.']);
+            }
 
             $this->finalize($locked, $user, 'closed');
         });
@@ -117,85 +125,200 @@ class PurchaseOrderFulfillmentService
         }
     }
 
-    public function receive(PurchaseOrder $order, User $user, string $reference, array $quantities): Receiving
-    {
+    /**
+     * Record one delivery. $quantities holds the accepted units per order line;
+     * $rejected and $quarantined hold the rest of the inspection result.
+     */
+    public function receive(
+        PurchaseOrder $order,
+        User $user,
+        string $reference,
+        array $quantities,
+        array $rejected = [],
+        array $quarantined = [],
+        array $reasons = [],
+    ): Receiving {
         abort_unless($user->canManageLedger(), 403);
 
-        return DB::transaction(function () use ($order, $user, $reference, $quantities) {
+        return DB::transaction(function () use ($order, $user, $reference, $quantities, $rejected, $quarantined, $reasons) {
             // Receipt, cancellation and closure always lock the same parent first.
             $locked = PurchaseOrder::lockForUpdate()->findOrFail($order->id);
             if (! $locked->readyForDelivery()) {
                 throw ValidationException::withMessages(['status' => 'Only approved orders with outstanding items can receive goods.']);
             }
-            if (! $locked->warehouse()->where('is_active', true)->lockForUpdate()->first()) {
-                throw ValidationException::withMessages(['warehouse' => 'The destination warehouse is inactive.']);
-            }
+            $this->requireActiveWarehouse($locked);
 
             if ($locked->receipts()->where('delivery_reference', $reference)->exists()) {
                 throw ValidationException::withMessages(['delivery_reference' => 'This delivery has already been recorded for this order.']);
             }
 
-            $locked->load('items.receiptLines');
+            $locked->load(['items.receiptLines', 'items.inspections']);
             $lines = $locked->items->keyBy('id');
-            if ($quantities === [] || array_diff_key($quantities, $lines->all())) {
+            $delivered = $quantities + $rejected + $quarantined;
+            if ($delivered === [] || array_diff_key($delivered, $lines->all())) {
                 throw ValidationException::withMessages(['quantities' => 'Select lines belonging to this order.']);
             }
 
-            $receipt = new Receiving;
-            $receipt->received_by = $user->id;
-            $receipt->delivery_reference = $reference;
-            if (! $locked->receipts()->save($receipt)) {
-                throw new RuntimeException('The delivery could not be saved.');
-            }
+            $receipt = $this->createReceipt($locked, $user, $reference);
 
             foreach ($lines->sortBy('product_id') as $line) {
-                if (! isset($quantities[$line->id])) {
+                if (! isset($delivered[$line->id])) {
                     continue;
                 }
-                $quantity = (int) $quantities[$line->id];
+                $accepted = (int) ($quantities[$line->id] ?? 0);
+                $refused = (int) ($rejected[$line->id] ?? 0);
+                $held = (int) ($quarantined[$line->id] ?? 0);
+                $reason = trim((string) ($reasons[$line->id] ?? ''));
+
+                // Quarantined units may still be accepted, so they use up the
+                // allowance too. Rejected units do not: the supplier still owes them.
                 $remaining = $line->remainingAllowance($locked->tolerance_percent);
-                if ($quantity < 1 || $quantity > $remaining) {
+                if (min($accepted, $refused, $held) < 0 || $accepted + $refused + $held < 1 || $accepted + $held > $remaining) {
                     throw ValidationException::withMessages([
                         'quantities' => "Line #{$line->id} can accept at most {$remaining} more units, including the {$locked->tolerance_percent}% allowance.",
                     ]);
                 }
-                $balance = StockBalance::where('warehouse_id', $locked->warehouse_id)
-                    ->where('product_id', $line->product_id)->lockForUpdate()->first();
-                if (BigDecimal::of($balance?->on_hand ?? '0')->plus($quantity)->isGreaterThan('99999999.9999')) {
-                    throw ValidationException::withMessages(['quantities' => 'This delivery exceeds the stock balance limit.']);
+                if ($refused + $held > 0 && $reason === '') {
+                    throw ValidationException::withMessages([
+                        "reasons.{$line->id}" => "Give a reason for the rejected or quarantined units of {$line->product->sku}.",
+                    ]);
                 }
 
-                $entry = $this->ledger->post(
-                    productId: $line->product_id,
-                    warehouseId: $locked->warehouse_id,
-                    type: StockLedger::TYPE_RECEIPT,
-                    quantity: $quantity,
-                    referenceType: 'receiving',
-                    referenceId: $receipt->id,
-                    userId: $user->id,
-                    notes: "PO-{$locked->id} delivery {$reference}",
-                    unitCost: $line->unit_price,
+                if ($accepted > 0) {
+                    $this->postAcceptedUnits($receipt, $locked, $line, $accepted, $user, "PO-{$locked->id} delivery {$reference}");
+                }
+
+                $inspection = $receipt->inspections()->create([
+                    'purchase_order_item_id' => $line->id,
+                    'inspected_by' => $user->id,
+                    'accepted_quantity' => $accepted,
+                    'rejected_quantity' => $refused,
+                    'quarantined_quantity' => $held,
+                    'reason' => $reason ?: null,
+                ]);
+                AuditLogger::log(
+                    'procurement', 'inspected', $inspection, null,
+                    ['accepted' => $accepted, 'rejected' => $refused, 'quarantined' => $held],
+                    "{$line->product->sku} inspected on delivery {$reference}", "PO-{$locked->id}",
                 );
-
-                $item = new ReceivingItem;
-                $item->purchase_order_item_id = $line->id;
-                $item->quantity = $quantity;
-                $item->stock_ledger_id = $entry->id;
-                if (! $receipt->items()->save($item)) {
-                    throw new RuntimeException('The receipt line could not be saved.');
-                }
             }
 
-            // Further partial deliveries keep the existing status.
-            $next = $locked->load('items.receiptLines')->fullyReceived() ? 'received' : 'partially_received';
-            if ($locked->status !== $next) {
-                $locked->transitionTo($next);
-                if (! $locked->save()) {
-                    throw new RuntimeException('The receipt status could not be saved.');
-                }
-            }
+            $this->updateReceiptStatus($locked);
 
             return $receipt;
         });
+    }
+
+    /**
+     * Decide on quarantined units once. Released units become accepted stock
+     * through a new receipt; the remainder is rejected and never reaches stock.
+     */
+    public function resolveQuarantine(Inspection $inspection, User $user, int $release, string $note): Inspection
+    {
+        abort_unless($user->canManageLedger(), 403);
+
+        return DB::transaction(function () use ($inspection, $user, $release, $note) {
+            // Lock the order first, in the same sequence as receive().
+            $order = PurchaseOrder::lockForUpdate()->findOrFail($inspection->receiving->purchase_order_id);
+            $locked = Inspection::lockForUpdate()->findOrFail($inspection->id);
+            if ($locked->heldQuantity() === 0) {
+                throw ValidationException::withMessages(['release_quantity' => 'These units have already been decided.']);
+            }
+            if ($release < 0 || $release > $locked->quarantined_quantity) {
+                throw ValidationException::withMessages(['release_quantity' => "Release between 0 and {$locked->quarantined_quantity} units."]);
+            }
+
+            if ($release > 0) {
+                $this->requireActiveWarehouse($order);
+                $receipt = $this->createReceipt($order, $user, "QC-{$locked->id}");
+                $this->postAcceptedUnits($receipt, $order, $locked->orderItem, $release, $user, "PO-{$order->id} released from quarantine");
+                $locked->released_receiving_id = $receipt->id;
+            }
+
+            $locked->released_quantity = $release;
+            $locked->resolved_by = $user->id;
+            $locked->resolved_at = now();
+            $locked->resolution_note = trim($note);
+            if (! $locked->save()) {
+                throw new RuntimeException('The quarantine decision could not be saved.');
+            }
+
+            $this->updateReceiptStatus($order);
+            AuditLogger::log(
+                'procurement', 'quarantine_resolved', $locked,
+                ['quarantined' => $locked->quarantined_quantity],
+                ['released' => $release, 'rejected' => $locked->quarantined_quantity - $release],
+                $locked->resolution_note, "PO-{$order->id}",
+            );
+
+            return $locked;
+        });
+    }
+
+    private function requireActiveWarehouse(PurchaseOrder $order): void
+    {
+        if (! $order->warehouse()->where('is_active', true)->lockForUpdate()->first()) {
+            throw ValidationException::withMessages(['warehouse' => 'The destination warehouse is inactive.']);
+        }
+    }
+
+    private function createReceipt(PurchaseOrder $order, User $user, string $reference): Receiving
+    {
+        $receipt = new Receiving;
+        $receipt->received_by = $user->id;
+        $receipt->delivery_reference = $reference;
+        if (! $order->receipts()->save($receipt)) {
+            throw new RuntimeException('The delivery could not be saved.');
+        }
+
+        return $receipt;
+    }
+
+    /** The only place in this service that adds units to stock. */
+    private function postAcceptedUnits(
+        Receiving $receipt,
+        PurchaseOrder $order,
+        PurchaseOrderItem $line,
+        int $quantity,
+        User $user,
+        string $notes,
+    ): void {
+        $balance = StockBalance::where('warehouse_id', $order->warehouse_id)
+            ->where('product_id', $line->product_id)->lockForUpdate()->first();
+        if (BigDecimal::of($balance?->on_hand ?? '0')->plus($quantity)->isGreaterThan('99999999.9999')) {
+            throw ValidationException::withMessages(['quantities' => 'This delivery exceeds the stock balance limit.']);
+        }
+
+        $entry = $this->ledger->post(
+            productId: $line->product_id,
+            warehouseId: $order->warehouse_id,
+            type: StockLedger::TYPE_RECEIPT,
+            quantity: $quantity,
+            referenceType: 'receiving',
+            referenceId: $receipt->id,
+            userId: $user->id,
+            notes: $notes,
+            unitCost: $line->unit_price,
+        );
+
+        $item = new ReceivingItem;
+        $item->purchase_order_item_id = $line->id;
+        $item->quantity = $quantity;
+        $item->stock_ledger_id = $entry->id;
+        if (! $receipt->items()->save($item)) {
+            throw new RuntimeException('The receipt line could not be saved.');
+        }
+    }
+
+    private function updateReceiptStatus(PurchaseOrder $order): void
+    {
+        // Further partial deliveries keep the existing status.
+        $next = $order->load('items.receiptLines')->fullyReceived() ? 'received' : 'partially_received';
+        if ($order->status !== $next) {
+            $order->transitionTo($next);
+            if (! $order->save()) {
+                throw new RuntimeException('The receipt status could not be saved.');
+            }
+        }
     }
 }

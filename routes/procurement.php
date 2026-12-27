@@ -3,6 +3,7 @@
 use App\Http\Controllers\MasterData\SupplierController;
 use App\Http\Controllers\Procurement\ApprovalThresholdController;
 use App\Http\Controllers\Procurement\BudgetController;
+use App\Http\Controllers\Procurement\InspectionController;
 use App\Http\Controllers\Procurement\PurchaseOrderController;
 use App\Http\Controllers\Procurement\ReceivingController;
 use App\Http\Middleware\EnsurePurchaseOrdersReady;
@@ -58,6 +59,14 @@ Route::middleware('auth')->group(function () {
         Route::get('receiving/{purchase_order}', [ReceivingController::class, 'create'])->name('receiving.create');
         Route::post('receiving/{purchase_order}', [ReceivingController::class, 'store'])->name('receiving.store');
     });
+
+    // ---------------- Feature 12: Quality inspection ----------------
+
+    Route::middleware(['role:admin,warehouse_staff', EnsurePurchaseOrdersReady::class])
+        ->patch('inspections/{inspection}/resolve', [InspectionController::class, 'resolve'])->name('inspections.resolve');
+
+    Route::middleware(['role:admin,warehouse_staff,procurement_officer,approver,senior_manager,auditor', EnsurePurchaseOrdersReady::class])
+        ->get('inspections', [InspectionController::class, 'index'])->name('inspections.index');
 
     Route::middleware(['role:approver,senior_manager', EnsurePurchaseOrdersReady::class])->group(function () {
         Route::patch('purchase-orders/{purchase_order}/approve', [PurchaseOrderController::class, 'approve'])

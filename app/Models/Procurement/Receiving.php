@@ -23,4 +23,9 @@ class Receiving extends Model
     {
         return $this->hasMany(ReceivingItem::class);
     }
+
+    public function inspections(): HasMany
+    {
+        return $this->hasMany(Inspection::class);
+    }
 }

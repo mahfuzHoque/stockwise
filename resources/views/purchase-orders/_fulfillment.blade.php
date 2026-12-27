@@ -7,6 +7,11 @@
                 @foreach ($receipt->items as $line)
                     <p class="text-gray-600">{{ $line->orderItem->product->sku }} · {{ $line->quantity }} accepted · Ledger #{{ $line->stock_ledger_id }}</p>
                 @endforeach
+                @foreach ($receipt->inspections as $inspection)
+                    @if ($inspection->rejected_quantity + $inspection->quarantined_quantity > 0)
+                        <p class="break-words text-amber-800">{{ $inspection->orderItem->product->sku }} · {{ $inspection->rejected_quantity }} rejected · {{ $inspection->quarantined_quantity }} quarantined · {{ $inspection->reason }}</p>
+                    @endif
+                @endforeach
             </div>
         @endforeach
     </section>
@@ -14,6 +19,10 @@
 
 @if ($order->readyForDelivery() && auth()->user()->canManageLedger())
     <p><a class="font-medium text-indigo-700 hover:underline" href="{{ route('receiving.create', $order) }}">Receive delivery</a></p>
+@endif
+
+@if ($order->hasHeldUnits())
+    <p class="rounded-md bg-amber-50 p-4 text-amber-800">Some units are in quarantine. Release or reject them on the <a class="font-medium underline" href="{{ route('inspections.index') }}">Inspections page</a> before closing this order.</p>
 @endif
 
 @if ($order->finalized_at)
@@ -75,7 +84,7 @@
                 <button type="submit" class="rounded-md bg-red-700 px-4 py-2 font-medium text-white hover:bg-red-800">Cancel remainder and close order</button>
             </form>
         </details>
-    @elseif ($order->canTransitionTo('closed') && $order->fullyReceived())
+    @elseif ($order->canTransitionTo('closed') && $order->fullyReceived() && ! $order->hasHeldUnits())
         <form method="POST" action="{{ route('purchase-orders.close', $order) }}">
             @csrf
             @method('PATCH')

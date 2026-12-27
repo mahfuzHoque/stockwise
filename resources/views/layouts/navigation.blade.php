@@ -42,8 +42,13 @@
                         </x-nav-link>
                     @endif
                     @if (Auth::user()->canManageLedger())
-                        <x-nav-link :href="route('receiving.index')" :active="request()->routeIs('receiving.*')">
+                        <x-nav-link :href="route('receiving.index')" :active="request()->routeIs('receiving.*', 'inspections.*')">
                             {{ __('Receiving') }}
+                        </x-nav-link>
+                    @endif
+                    @if (Auth::user()->canViewInspections() && ! Auth::user()->canManageLedger())
+                        <x-nav-link :href="route('inspections.index')" :active="request()->routeIs('inspections.*')">
+                            {{ __('Inspections') }}
                         </x-nav-link>
                     @endif
                     @if (Auth::user()->canViewBudgets())
@@ -154,6 +159,11 @@
             @if (Auth::user()->canManageLedger())
                 <x-responsive-nav-link :href="route('receiving.index')" :active="request()->routeIs('receiving.*')">
                     {{ __('Receiving') }}
+                </x-responsive-nav-link>
+            @endif
+            @if (Auth::user()->canViewInspections())
+                <x-responsive-nav-link :href="route('inspections.index')" :active="request()->routeIs('inspections.*')">
+                    {{ __('Inspections') }}
                 </x-responsive-nav-link>
             @endif
             @if (Auth::user()->canViewBudgets())
