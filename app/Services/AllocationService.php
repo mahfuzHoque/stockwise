@@ -15,7 +15,10 @@ class AllocationService
     /** Quantities have 4 decimals, so we count in whole 1/10000 units. */
     private const UNIT_SCALE = 10000;
 
-    public function __construct(private readonly LedgerService $ledger) {}
+        public function __construct(
+        private readonly LedgerService $ledger,
+        private readonly StockAvailabilityService $availability,
+    ) {}
 
     /**
      * Work out the batch picks for an issue. This saves nothing.
@@ -101,6 +104,35 @@ class AllocationService
         return hash('sha256', implode('|', $parts));
     }
 
+        /**
+     * Refuse if the warehouse or the chosen location does not hold enough.
+     * No location means stock that is not assigned to any location.
+     */
+    public function ensureInStock(
+        Product $product,
+        int $warehouseId,
+        int $quantity,
+        ?int $locationId = null,
+        bool $lockForUpdate = false,
+    ): void {
+        $this->availability->ensureRequestIsAllowed(
+            productId: $product->id,
+            warehouseId: $warehouseId,
+            requestType: StockAvailabilityCheckResult::REQUEST_TYPE_ISSUE,
+            requestedQuantity: $quantity,
+            lockForUpdate: $lockForUpdate,
+        );
+
+        $inPlace = StockLedger::stockAtLocation($product->id, $warehouseId, $locationId);
+
+        if ($quantity > $inPlace) {
+            throw ValidationException::withMessages([
+                'location_id' => $locationId === null
+                    ? "Only {$inPlace} units are unassigned. Choose the location that holds the stock."
+                    : "This location holds only {$inPlace} units.",
+            ]);
+        }
+    }
     /** Issue the stock using the picks the user saw in the preview. */
     public function issue(
         Product $product,
@@ -109,9 +141,10 @@ class AllocationService
         int $userId,
         string $previewFingerprint,
         ?string $notes = null,
+        ?int $locationId = null,
     ): StockLedger {
         return DB::transaction(function () use (
-            $product, $warehouseId, $quantity, $userId, $previewFingerprint, $notes,
+            $product, $warehouseId, $quantity, $userId, $previewFingerprint, $notes, $locationId,
         ) {
             $picks = $this->propose($product, $warehouseId, $quantity, lockForUpdate: true);
 
@@ -121,7 +154,8 @@ class AllocationService
                 ]);
             }
 
-            // This also checks the available stock and updates the balance.
+            $this->ensureInStock($product, $warehouseId, $quantity, $locationId, lockForUpdate: true);
+
             $entry = $this->ledger->post(
                 productId: $product->id,
                 warehouseId: $warehouseId,
@@ -131,6 +165,7 @@ class AllocationService
                 referenceId: null,
                 userId: $userId,
                 notes: $notes,
+                locationId: $locationId,
             );
 
             $used = [];
