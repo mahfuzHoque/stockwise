@@ -5,6 +5,9 @@
                 Low-Stock Alerts
             </h2>
             <div class="flex items-center gap-2">
+                <a href="{{ route('reorder-planning.index') }}">
+                    <x-secondary-button type="button">Reorder planning</x-secondary-button>
+                </a>
                 <a href="{{ route('reorder-rules.index') }}">
                     <x-secondary-button type="button">Reorder rules</x-secondary-button>
                 </a>

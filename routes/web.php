@@ -1,11 +1,14 @@
 <?php
 
 use App\Http\Controllers\Analytics\DashboardController;
+use App\Http\Controllers\Analytics\ReportController;
 use App\Http\Controllers\Control\AuditController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\MasterData\ProductController;
+use App\Http\Controllers\MasterData\LocationController;
 use App\Http\Controllers\MasterData\WarehouseController;
+use App\Http\Controllers\Inventory\InventoryController;
 use App\Http\Controllers\Inventory\TransferController;
 
 Route::get('/', function () {
@@ -20,6 +23,12 @@ Route::middleware('auth')->group(function () {
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+// Reports. ReportService decides which roles may open each one.
+Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+Route::get('/reports/{report}', [ReportController::class, 'show'])->name('reports.show');
+Route::get('/reports/{report}/export/{format}', [ReportController::class, 'export'])
+    ->whereIn('format', ['csv', 'pdf'])->name('reports.export');
+
 // Audit log
 Route::get('/audit-log', [AuditController::class, 'index'])->name('audit.index');
 
@@ -56,16 +65,34 @@ Route::get('/warehouses', [WarehouseController::class, 'index'])
     ->name('warehouses.index');
 
 Route::get('/warehouses/create', [WarehouseController::class, 'create'])
-    ->name('warehouses.create');
+    ->middleware('role:admin,warehouse_staff')->name('warehouses.create');
 
 Route::post('/warehouses', [WarehouseController::class, 'store'])
-    ->name('warehouses.store');
+    ->middleware('role:admin,warehouse_staff')->name('warehouses.store');
 
 Route::get('/warehouses/{warehouse}', [WarehouseController::class, 'show'])
     ->name('warehouses.show');
 
 Route::post('/warehouses/{warehouse}/opening-stock', [WarehouseController::class, 'addOpeningStock'])
-    ->name('warehouses.opening-stock');
+    ->middleware('role:admin,warehouse_staff')->name('warehouses.opening-stock');
+
+// Storage locations (Feature 2)
+Route::middleware('role:admin,warehouse_staff')->group(function () {
+    Route::post('/warehouses/{warehouse}/locations', [LocationController::class, 'store'])->name('locations.store');
+    Route::delete('/locations/{location}', [LocationController::class, 'destroy'])->name('locations.destroy');
+});
+
+// Inventory ledger (Feature 3). There is no update or delete route on purpose.
+Route::middleware('role:admin,warehouse_staff')->group(function () {
+    Route::get('/ledger/create', [InventoryController::class, 'create'])->name('ledger.create');
+    Route::post('/ledger', [InventoryController::class, 'store'])->name('ledger.store');
+    Route::post('/ledger/{ledger}/reverse', [InventoryController::class, 'reverse'])->name('ledger.reverse');
+});
+Route::middleware('role:admin,warehouse_staff,approver,auditor')->group(function () {
+    Route::get('/ledger', [InventoryController::class, 'index'])->name('ledger.index');
+    Route::get('/ledger/{ledger}', [InventoryController::class, 'show'])->name('ledger.show');
+});
+
     // Warehouse Stock Transfer
     Route::middleware('role:admin,warehouse_staff')->group(function () {
 

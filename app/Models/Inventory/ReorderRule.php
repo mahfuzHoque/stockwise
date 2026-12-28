@@ -19,12 +19,14 @@ class ReorderRule extends Model
         'product_id',
         'warehouse_id',
         'min_level',
+        'max_level',
     ];
 
     protected function casts(): array
     {
         return [
             'min_level' => 'integer',
+            'max_level' => 'integer',
         ];
     }
 

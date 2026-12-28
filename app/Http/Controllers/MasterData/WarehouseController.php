@@ -66,8 +66,17 @@ class WarehouseController extends Controller
             ->orderBy('name')
             ->get();
 
+        $locationStock = StockLedger::with(['product:id,sku,name', 'location'])
+            ->selectRaw('product_id, location_id, SUM(quantity) as units')
+            ->where('warehouse_id', $warehouse->id)
+            ->groupBy('product_id', 'location_id')
+            ->havingRaw('SUM(quantity) <> 0')
+            ->orderBy('product_id')->orderBy('location_id')
+            ->get();
+
         return view('warehouses.show', compact(
             'warehouse',
+            'locationStock',
             'balances',
             'products'
         ));
@@ -82,6 +91,11 @@ class WarehouseController extends Controller
                 'required',
                 'integer',
                 'exists:products,id',
+            ],
+            'location_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('locations', 'id')->where('warehouse_id', $warehouse->id),
             ],
             'quantity' => [
                 'required',
@@ -125,20 +139,16 @@ class WarehouseController extends Controller
             // LedgerService posts the ledger row AND creates/increments
             // StockBalance.on_hand for us - no manual balance write needed
             // here any more (see Feature 3 integration notes).
-            //
-            // NOTE: Feature 3's ledger schema has no unit_cost column, so
-            // the optional unit cost entered on this form is no longer
-            // persisted onto the ledger row (it previously was). If cost
-            // tracking on stock movements matters, extend
-            // LedgerService::post() to accept and store it.
             $this->ledgerService->post(
                 productId: $product->id,
                 warehouseId: $lockedWarehouse->id,
+                locationId: isset($validated['location_id']) ? (int) $validated['location_id'] : null,
                 type: StockLedger::TYPE_RECEIPT,
                 quantity: (int) round((float) $validated['quantity']),
                 referenceType: 'opening_stock',
                 referenceId: null,
                 userId: $request->user()->id,
+                unitCost: isset($validated['unit_cost']) ? (string) $validated['unit_cost'] : null,
             );
         });
 

@@ -1,6 +1,9 @@
 <x-app-layout>
     <x-slot name="header">
-        <h2 class="text-xl font-semibold text-gray-800">Receiving</h2>
+        <div class="flex items-center justify-between">
+            <h2 class="text-xl font-semibold text-gray-800">Receiving</h2>
+            <a href="{{ route('inspections.index') }}" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">Inspections</a>
+        </div>
     </x-slot>
     <div class="mx-auto max-w-5xl space-y-4 px-4 py-8 text-sm sm:px-6">
         @if (session('success'))

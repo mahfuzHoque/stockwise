@@ -53,15 +53,11 @@ return new class extends Migration
             $table->text('notes')->nullable()->after('reference_id');
         });
 
-        // 2) Widen the enum to accept BOTH the old and new values at once.
-        //    This has to happen BEFORE the data remap in step 4: MySQL
-        //    rejects an UPDATE that writes a value the current enum
-        //    definition doesn't allow yet, even in the same migration.
+        // 2) Use a plain string while the values are remapped in step 4. One
+        //    enum cannot hold both sets: MySQL and MariaDB ignore case, so
+        //    'ADJUSTMENT' and 'adjustment' count as duplicates (error 1291).
         Schema::table('stock_ledgers', function (Blueprint $table) {
-            $table->enum('type', [
-                'INBOUND', 'OUTBOUND', 'ADJUSTMENT', 'TRANSFER', // old values, still valid during the remap below
-                'receipt', 'issue', 'transfer_out', 'transfer_in', 'adjustment', 'transfer', // new values
-            ])->change();
+            $table->string('type', 20)->change();
         });
 
         // 3) Fix the sign-bug: existing OUTBOUND rows were stored positive.
@@ -119,14 +115,9 @@ return new class extends Migration
             $table->dropIndex('stock_ledger_location_idx');
         });
 
-        // Widen the enum again before remapping values back down, for the
-        // same reason step 2 of up() does: MySQL rejects writing a value
-        // the current enum definition doesn't allow yet.
+        // Use a plain string during the remap, for the same reason as in up().
         Schema::table('stock_ledgers', function (Blueprint $table) {
-            $table->enum('type', [
-                'INBOUND', 'OUTBOUND', 'ADJUSTMENT', 'TRANSFER',
-                'receipt', 'issue', 'transfer_out', 'transfer_in', 'adjustment', 'transfer',
-            ])->change();
+            $table->string('type', 20)->change();
         });
 
         DB::table('stock_ledgers')->where('type', 'transfer_in')->update(['type' => 'INBOUND']);

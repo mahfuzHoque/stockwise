@@ -2,7 +2,7 @@
     <x-slot name="header">
         <h2 class="text-xl font-semibold text-gray-800">Receive delivery · PO-{{ $order->id }}</h2>
     </x-slot>
-    <div class="mx-auto max-w-5xl space-y-5 px-4 py-8 text-sm sm:px-6">
+    <div class="mx-auto max-w-7xl space-y-5 px-4 py-8 text-sm sm:px-6">
         @if ($errors->any())
             <ul role="alert" class="list-inside list-disc rounded-md bg-red-50 p-4 text-red-800">
                 @foreach ($errors->all() as $error)
@@ -14,7 +14,7 @@
             @csrf
             <div>
                 <h3 class="text-lg font-semibold">{{ $order->supplier->name }} · {{ $order->warehouse->name }}</h3>
-                <p class="mt-1 text-gray-600">Enter only inspected, accepted units from this delivery. Saving adds them to stock immediately. Leave undelivered items blank.</p>
+                <p class="mt-1 text-gray-600">Inspect the delivery and split each line. Accepted units go into stock immediately. Rejected units never do, and quarantined units wait for a decision on the Inspections page. Leave undelivered items blank.</p>
                 <p class="mt-2 text-gray-700">Over-delivery tolerance <strong>{{ $order->tolerance_percent }}%</strong> per product across all deliveries. Extra units are rounded down.</p>
             </div>
             <div>
@@ -32,6 +32,9 @@
                             <th class="p-3">Variance</th>
                             <th class="p-3">Max now</th>
                             <th class="p-3">Accepted now</th>
+                            <th class="p-3">Rejected now</th>
+                            <th class="p-3">Quarantined now</th>
+                            <th class="p-3 text-left">Reason</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y">
@@ -48,8 +51,28 @@
                                     @if ($allowance > 0)
                                         <x-text-input type="number" name="quantities[{{ $item->id }}]" min="1" step="1" :max="$allowance"
                                             aria-label="Accepted units of {{ $item->product->sku }}" class="w-28 text-right text-sm" :value="old('quantities.'.$item->id)" />
+                                    @elseif ($item->heldQuantity() > 0)
+                                        <span class="text-amber-700">{{ $item->heldQuantity() }} in quarantine</span>
                                     @else
                                         <span class="text-green-700">Complete</span>
+                                    @endif
+                                </td>
+                                <td class="p-3">
+                                    @if ($allowance > 0)
+                                        <x-text-input type="number" name="rejected[{{ $item->id }}]" min="1" step="1"
+                                            aria-label="Rejected units of {{ $item->product->sku }}" class="w-24 text-right text-sm" :value="old('rejected.'.$item->id)" />
+                                    @endif
+                                </td>
+                                <td class="p-3">
+                                    @if ($allowance > 0)
+                                        <x-text-input type="number" name="quarantined[{{ $item->id }}]" min="1" step="1"
+                                            aria-label="Quarantined units of {{ $item->product->sku }}" class="w-24 text-right text-sm" :value="old('quarantined.'.$item->id)" />
+                                    @endif
+                                </td>
+                                <td class="p-3 text-left">
+                                    @if ($allowance > 0)
+                                        <x-text-input name="reasons[{{ $item->id }}]" maxlength="1000" placeholder="If rejected or quarantined"
+                                            aria-label="Reason for {{ $item->product->sku }}" class="w-56 text-sm" :value="old('reasons.'.$item->id)" />
                                     @endif
                                 </td>
                             </tr>

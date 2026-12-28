@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Inventory\AlertController;
+use App\Http\Controllers\Inventory\ReorderController;
 use App\Http\Controllers\Inventory\StockAvailabilityController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,5 +22,10 @@ Route::middleware('auth')->group(function () {
     Route::middleware('role:admin,warehouse_staff,procurement_officer,approver,senior_manager,auditor')->group(function () {
         Route::get('/alerts', [AlertController::class, 'index'])->name('alerts.index');
         Route::get('/reorder-rules', [AlertController::class, 'rulesIndex'])->name('reorder-rules.index');
+        Route::get('/reorder-planning', [ReorderController::class, 'index'])->name('reorder-planning.index');
     });
+
+    // Feature 6: only people who manage purchase orders can turn a suggestion into a draft.
+    Route::middleware('role:admin,procurement_officer')
+        ->post('/reorder-planning/{reorderRule}/draft', [ReorderController::class, 'store'])->name('reorder-planning.store');
 });

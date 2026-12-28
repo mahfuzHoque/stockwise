@@ -2,6 +2,7 @@
 
 namespace App\Models\Inventory;
 
+use App\Models\MasterData\Location;
 use App\Models\MasterData\Product;
 use App\Models\MasterData\Warehouse;
 use App\Models\User;
@@ -107,6 +108,11 @@ class StockLedger extends Model
         return $this->belongsTo(Warehouse::class);
     }
 
+    public function location(): BelongsTo
+    {
+        return $this->belongsTo(Location::class);
+    }
+
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
@@ -147,6 +153,16 @@ class StockLedger extends Model
             ->when($filters['user_id'] ?? null, fn (Builder $q, $v) => $q->where('user_id', $v))
             ->when($filters['date_from'] ?? null, fn (Builder $q, $v) => $q->whereDate('created_at', '>=', $v))
             ->when($filters['date_to'] ?? null, fn (Builder $q, $v) => $q->whereDate('created_at', '<=', $v));
+    }
+
+    /** Units in one storage location. A null location means units not assigned to any. */
+    public static function stockAtLocation(int $productId, int $warehouseId, ?int $locationId): int
+    {
+        return (int) self::query()
+            ->where('product_id', $productId)
+            ->where('warehouse_id', $warehouseId)
+            ->where('location_id', $locationId)
+            ->sum('quantity');
     }
 
     /**

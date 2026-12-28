@@ -9,6 +9,10 @@ use App\Models\MasterData\Product;
 use App\Models\MasterData\Warehouse;
 use App\Models\User;
 use App\Services\LedgerService;
+use App\Services\StockAvailabilityCheckResult;
+use App\Services\StockAvailabilityService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -33,8 +37,9 @@ class InventoryController extends Controller
 
         $entries = StockLedger::query()
             ->filter($filters)
-            ->with(['product:id,sku,name', 'warehouse:id,name', 'user:id,name'])
+            ->with(['product:id,sku,name', 'warehouse:id,name', 'user:id,name', 'location'])
             ->latest('created_at')
+            ->latest('id')
             ->paginate(20)
             ->withQueryString();
 
@@ -65,7 +70,7 @@ class InventoryController extends Controller
 
     public function show(StockLedger $ledger): View
     {
-        $ledger->load(['product', 'warehouse', 'user', 'reversedEntry.product', 'reversedEntry.warehouse']);
+        $ledger->load(['product', 'warehouse', 'location', 'user', 'reversedEntry.product', 'reversedEntry.warehouse']);
 
         return view('ledger.show', [
             'ledger' => $ledger,
@@ -80,11 +85,15 @@ class InventoryController extends Controller
         // products/warehouses are offered when posting a NEW movement.
         return view('ledger.create', [
             'products' => Product::active()->orderBy('name')->get(['id', 'sku', 'name']),
-            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'warehouses' => Warehouse::where('is_active', true)->with('locations')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
-    public function store(StockLedgerRequest $request, LedgerService $ledgerService): RedirectResponse
+    public function store(
+        StockLedgerRequest $request,
+        LedgerService $ledgerService,
+        StockAvailabilityService $availability,
+    ): RedirectResponse
     {
         $validated = $request->validated();
         $magnitude = (int) $validated['quantity'];
@@ -94,17 +103,38 @@ class InventoryController extends Controller
             StockLedger::TYPE_ADJUSTMENT => ($validated['direction'] ?? 'increase') === 'decrease' ? -$magnitude : $magnitude,
         };
 
-        $ledger = $ledgerService->post(
-            productId: (int) $validated['product_id'],
-            warehouseId: (int) $validated['warehouse_id'],
-            type: $validated['type'],
-            quantity: $signedQuantity,
-            referenceType: 'manual_entry',
-            referenceId: null,
-            userId: $request->user()->id,
-            locationId: $validated['location_id'] ?? null,
-            notes: $validated['notes'] ?? null,
-        );
+        $productId = (int) $validated['product_id'];
+        $warehouseId = (int) $validated['warehouse_id'];
+        $locationId = isset($validated['location_id']) ? (int) $validated['location_id'] : null;
+
+        $ledger = DB::transaction(function () use (
+            $validated, $request, $ledgerService, $availability, $signedQuantity, $magnitude, $productId, $warehouseId, $locationId,
+        ) {
+            if ($signedQuantity < 0) {
+                // Locks the balance, so two people cannot take the same units.
+                $availability->ensureRequestIsAllowed($productId, $warehouseId, StockAvailabilityCheckResult::REQUEST_TYPE_ISSUE, $magnitude);
+                $inPlace = StockLedger::stockAtLocation($productId, $warehouseId, $locationId);
+                if ($magnitude > $inPlace) {
+                    throw ValidationException::withMessages([
+                        'location_id' => $locationId === null
+                            ? "Only {$inPlace} units are unassigned. Choose the location that holds the stock."
+                            : "This location holds only {$inPlace} units.",
+                    ]);
+                }
+            }
+
+            return $ledgerService->post(
+                productId: $productId,
+                warehouseId: $warehouseId,
+                type: $validated['type'],
+                quantity: $signedQuantity,
+                referenceType: 'manual_entry',
+                referenceId: null,
+                userId: $request->user()->id,
+                locationId: $locationId,
+                notes: $validated['notes'] ?? null,
+            );
+        });
 
         return redirect()
             ->route('ledger.show', $ledger)

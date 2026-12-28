@@ -130,11 +130,16 @@ class PurchaseOrder extends Model
             && $this->items->every(fn (PurchaseOrderItem $item) => $item->varianceQuantity() >= 0);
     }
 
+    public function hasHeldUnits(): bool
+    {
+        return $this->items->contains(fn (PurchaseOrderItem $item) => $item->heldQuantity() > 0);
+    }
+
     public function canCancelRemainder(): bool
     {
         return $this->status === 'partially_received' && $this->readyForDelivery()
             && $this->finalized_at === null && $this->cancellation_reason === null
-            && $this->items->contains(fn (PurchaseOrderItem $item) => $item->receivedQuantity() > 0)
+            && $this->receipts->isNotEmpty() && ! $this->hasHeldUnits()
             && $this->items->every(fn (PurchaseOrderItem $item) => $item->cancelled_quantity === 0)
             && ! $this->fullyReceived();
     }

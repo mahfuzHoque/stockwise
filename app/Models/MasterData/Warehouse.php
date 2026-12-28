@@ -24,6 +24,11 @@ class Warehouse extends Model
         ];
     }
 
+    public function locations(): HasMany
+    {
+        return $this->hasMany(Location::class)->orderBy('zone')->orderBy('rack')->orderBy('bin');
+    }
+
     public function stockBalances(): HasMany
     {
         return $this->hasMany(StockBalance::class);
