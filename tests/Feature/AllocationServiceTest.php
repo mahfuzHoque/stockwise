@@ -193,4 +193,18 @@ class AllocationServiceTest extends TestCase
             $this->assertSame(0, BatchAllocation::count());
         }
     }
+    
+    public function test_reversing_an_issue_puts_the_quantities_back(): void
+    {
+        $user = User::factory()->create();
+        $this->addStock(30, $user);
+        $entry = $this->issue(15, $user, $this->previewCode(15));
+
+        app(LedgerService::class)->reverse($entry->id, $user->id);
+
+        $this->assertSame(10.0, $this->remaining('NO-EXPIRY'));
+        $this->assertSame(10.0, $this->remaining('LATE-EXPIRY'));
+        $this->assertSame(30, StockLedger::stockOnHand($this->product->id, $this->warehouse->id));
+    }
+    
 }
