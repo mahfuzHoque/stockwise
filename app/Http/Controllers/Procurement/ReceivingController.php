@@ -34,14 +34,22 @@ class ReceivingController extends Controller
         abort_unless($purchaseOrder->readyForDelivery(), 404);
 
         return view('receiving.create', [
-            'order' => $purchaseOrder->load(['warehouse', 'supplier', 'items.product', 'items.receiptLines']),
+            'order' => $purchaseOrder->load(['warehouse', 'supplier', 'items.product', 'items.receiptLines', 'items.inspections']),
         ]);
     }
 
     public function store(ReceivePurchaseOrderRequest $request, PurchaseOrder $purchaseOrder, PurchaseOrderFulfillmentService $orders): RedirectResponse
     {
         $data = $request->validated();
-        $receipt = $orders->receive($purchaseOrder, $request->user(), $data['delivery_reference'], $data['quantities']);
+        $receipt = $orders->receive(
+            $purchaseOrder,
+            $request->user(),
+            $data['delivery_reference'],
+            $data['quantities'] ?? [],
+            $data['rejected'] ?? [],
+            $data['quarantined'] ?? [],
+            $data['reasons'] ?? [],
+        );
 
         return to_route('receiving.index')
             ->with('last_receipt_id', $receipt->id)

@@ -35,6 +35,17 @@ class PurchaseOrderItem extends Model
         return $this->hasMany(ReceivingItem::class);
     }
 
+    public function inspections(): HasMany
+    {
+        return $this->hasMany(Inspection::class);
+    }
+
+    /** Delivered units waiting for a quarantine decision. They are not in stock. */
+    public function heldQuantity(): int
+    {
+        return (int) $this->inspections->sum(fn (Inspection $inspection) => $inspection->heldQuantity());
+    }
+
     public function receivedQuantity(): int
     {
         return (int) $this->receiptLines->sum('quantity');
@@ -73,7 +84,7 @@ class PurchaseOrderItem extends Model
             ? intdiv($this->ordered_quantity * $percent, 100)
             : 0;
 
-        return max(0, $this->ordered_quantity + $extra - $this->receivedQuantity());
+        return max(0, $this->ordered_quantity + $extra - $this->receivedQuantity() - $this->heldQuantity());
     }
 
     public function lineTotal(): BigDecimal

@@ -44,8 +44,9 @@ class PurchaseOrderController extends Controller
     public function show(PurchaseOrder $purchaseOrder, PurchaseOrderReviewService $reviews): View
     {
         $purchaseOrder->load([
-            'supplier', 'warehouse', 'creator', 'items.product', 'items.receiptLines',
+            'supplier', 'warehouse', 'creator', 'items.product', 'items.receiptLines', 'items.inspections',
             'submitter', 'reviewer', 'budget', 'finalizedBy', 'receipts.receiver', 'receipts.items.orderItem.product',
+            'receipts.inspections.orderItem.product',
         ]);
         $budgets = $purchaseOrder->isDraft() && auth()->user()->canManagePurchaseOrders()
             ? Budget::active()->coveringDate(today())->orderBy('scope_value')->get()

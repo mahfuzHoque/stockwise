@@ -83,6 +83,12 @@ class User extends Authenticatable
         return $this->canManagePurchaseOrders() || $this->hasRole(Role::Approver, Role::SeniorManager, Role::Auditor);
     }
 
+    /** Feature 12: see inspections. Recording and releasing needs canManageLedger(). */
+    public function canViewInspections(): bool
+    {
+        return $this->canManageLedger() || $this->canViewPurchaseOrders();
+    }
+
     /** Feature 22: create/edit/deactivate budgets and configure approval thresholds. */
     public function canManageBudgets(): bool
     {
