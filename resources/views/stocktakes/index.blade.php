@@ -17,6 +17,8 @@
         <div class="max-w-7xl mx-auto sm:px-6 lg:px-8 space-y-6">
 
             <x-flash-status />
+            
+            <a href="{{ route('adjustments.index') }}" class="inline-block text-sm text-indigo-600 underline">View stock adjustments</a>
 
             <div class="bg-white shadow sm:rounded-lg overflow-x-auto">
                 <table class="min-w-full divide-y divide-gray-200 text-sm">
