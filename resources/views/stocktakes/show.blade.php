@@ -95,6 +95,16 @@
                             Save and complete
                         </x-primary-button>
                     @endif
+                    @if (! $stocktake->isOpen())
+                        @php
+                            $latest = $stocktake->adjustments->sortBy('id')->last();
+                        @endphp
+                        @if ($latest && $latest->status !== 'rejected')
+                            <a href="{{ route('adjustments.show', $latest) }}" class="text-sm text-indigo-600 underline">View adjustment #{{ $latest->id }}</a>
+                        @elseif (auth()->user()->hasRole('admin', 'warehouse_staff') && $lines->contains(fn ($line) => $line->variance() !== 0.0))
+                            <a href="{{ route('adjustments.create', $stocktake) }}" class="text-sm text-indigo-600 underline">Resolve differences</a>
+                        @endif
+                    @endif
                     <a href="{{ route('stocktakes.index') }}" class="text-sm text-gray-600 underline">Back to list</a>
                 </div>
             </form>
