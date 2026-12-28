@@ -6,10 +6,20 @@
                 Warehouse Management
             </h2>
 
-            <a href="{{ route('warehouses.create') }}"
-               class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
-                + Add Warehouse
-            </a>
+            <div class="flex items-center gap-3">
+                @if (auth()->user()->canViewLedger())
+                    <a href="{{ route('ledger.index') }}"
+                       class="px-4 py-2 bg-white border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50">
+                        Inventory ledger
+                    </a>
+                @endif
+                @if (auth()->user()->canManageLedger())
+                    <a href="{{ route('warehouses.create') }}"
+                       class="px-4 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700">
+                        + Add Warehouse
+                    </a>
+                @endif
+            </div>
         </div>
     </x-slot>
 

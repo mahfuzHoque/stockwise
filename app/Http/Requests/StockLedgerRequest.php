@@ -42,7 +42,10 @@ class StockLedgerRequest extends FormRequest
                 Rule::in(['increase', 'decrease']),
             ],
 
-            'location_id' => ['nullable', 'integer'],
+            'location_id' => [
+                'nullable', 'integer',
+                Rule::exists('locations', 'id')->where('warehouse_id', $this->input('warehouse_id')),
+            ],
             'notes' => ['nullable', 'string', 'max:2000'],
         ];
     }
@@ -50,6 +53,7 @@ class StockLedgerRequest extends FormRequest
     public function messages(): array
     {
         return [
+            'location_id.exists' => 'Choose a location inside the selected warehouse.',
             'quantity.min' => 'Quantity must be a positive whole number greater than zero.',
             'type.in' => 'Manual entries can only be posted as an issue or an adjustment.',
             'direction.required_if' => 'Choose whether this adjustment increases or decreases stock.',

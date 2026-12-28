@@ -66,8 +66,17 @@ class WarehouseController extends Controller
             ->orderBy('name')
             ->get();
 
+        $locationStock = StockLedger::with(['product:id,sku,name', 'location'])
+            ->selectRaw('product_id, location_id, SUM(quantity) as units')
+            ->where('warehouse_id', $warehouse->id)
+            ->groupBy('product_id', 'location_id')
+            ->havingRaw('SUM(quantity) <> 0')
+            ->orderBy('product_id')->orderBy('location_id')
+            ->get();
+
         return view('warehouses.show', compact(
             'warehouse',
+            'locationStock',
             'balances',
             'products'
         ));
@@ -82,6 +91,11 @@ class WarehouseController extends Controller
                 'required',
                 'integer',
                 'exists:products,id',
+            ],
+            'location_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('locations', 'id')->where('warehouse_id', $warehouse->id),
             ],
             'quantity' => [
                 'required',
@@ -134,6 +148,7 @@ class WarehouseController extends Controller
             $this->ledgerService->post(
                 productId: $product->id,
                 warehouseId: $lockedWarehouse->id,
+                locationId: isset($validated['location_id']) ? (int) $validated['location_id'] : null,
                 type: StockLedger::TYPE_RECEIPT,
                 quantity: (int) round((float) $validated['quantity']),
                 referenceType: 'opening_stock',

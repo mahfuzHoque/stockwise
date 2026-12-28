@@ -18,6 +18,9 @@
                     <x-nav-link :href="route('products.index')" :active="request()->routeIs('products.*')">
                         {{ __('Products') }}
                     </x-nav-link>
+                    <x-nav-link :href="route('warehouses.index')" :active="request()->routeIs('warehouses.*', 'ledger.*')">
+                        {{ __('Warehouses') }}
+                    </x-nav-link>
                     @if (Auth::user()->canViewStockAvailability())
                         <x-nav-link :href="route('stock-availability.index')" :active="request()->routeIs('stock-availability.*')">
                             {{ __('Availability') }}
@@ -120,6 +123,14 @@
             <x-responsive-nav-link :href="route('products.index')" :active="request()->routeIs('products.*')">
                 {{ __('Products') }}
             </x-responsive-nav-link>
+            <x-responsive-nav-link :href="route('warehouses.index')" :active="request()->routeIs('warehouses.*')">
+                {{ __('Warehouses') }}
+            </x-responsive-nav-link>
+            @if (Auth::user()->canViewLedger())
+                <x-responsive-nav-link :href="route('ledger.index')" :active="request()->routeIs('ledger.*')">
+                    {{ __('Ledger') }}
+                </x-responsive-nav-link>
+            @endif
             @if (Auth::user()->canViewStockAvailability())
                 <x-responsive-nav-link :href="route('stock-availability.index')" :active="request()->routeIs('stock-availability.*')">
                     {{ __('Availability') }}
