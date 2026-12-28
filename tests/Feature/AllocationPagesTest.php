@@ -212,4 +212,19 @@ class AllocationPagesTest extends TestCase
 
         $this->assertSame('fifo', $this->product->fresh()->allocation_method);
     }
+    
+    public function test_a_batch_quantity_must_be_a_whole_number(): void
+    {
+        $this->actingAs($this->staff)
+            ->post(route('batches.store'), [
+                'product_id' => $this->product->id,
+                'warehouse_id' => $this->warehouse->id,
+                'lot_number' => 'LOT-DECIMAL',
+                'received_date' => today()->format('Y-m-d'),
+                'quantity_received' => '19.9998',
+            ])
+            ->assertSessionHasErrors('quantity_received');
+
+        $this->assertDatabaseMissing('batches', ['lot_number' => 'LOT-DECIMAL']);
+    }
 }
