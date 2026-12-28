@@ -63,6 +63,11 @@
                             {{ __('Batches') }}
                         </x-nav-link>
                     @endif
+                    @if (Auth::user()->hasRole('admin', 'warehouse_staff', 'approver', 'auditor'))
+                        <x-nav-link :href="route('stocktakes.index')" :active="request()->routeIs('stocktakes.*')">
+                            {{ __('Stocktakes') }}
+                        </x-nav-link>
+                    @endif
                     @if (Auth::user()->role)
                         <x-nav-link :href="route('reports.index')" :active="request()->routeIs('reports.*')">
                             {{ __('Reports') }}
@@ -181,6 +186,11 @@
             @if (Auth::user()->hasRole('admin', 'warehouse_staff', 'procurement_officer', 'approver', 'auditor'))
                 <x-responsive-nav-link :href="route('batches.index')" :active="request()->routeIs('batches.*')">
                     {{ __('Batches') }}
+                </x-responsive-nav-link>
+            @endif
+            @if (Auth::user()->hasRole('admin', 'warehouse_staff', 'approver', 'auditor'))
+                <x-responsive-nav-link :href="route('stocktakes.index')" :active="request()->routeIs('stocktakes.*')">
+                    {{ __('Stocktakes') }}
                 </x-responsive-nav-link>
             @endif
             @if (Auth::user()->role)

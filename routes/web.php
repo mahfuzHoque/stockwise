@@ -122,6 +122,8 @@ require __DIR__.'/inventory.php';
 
 require __DIR__.'/batches.php';
 
+require __DIR__.'/stocktakes.php';
+
 require __DIR__.'/procurement.php';
 
 require __DIR__.'/auth.php';
