@@ -148,4 +148,28 @@ class AllocationPagesTest extends TestCase
 
         $this->assertSame(20.0, $this->remaining());
     }
+    
+    public function test_batches_page_shows_the_remaining_quantity_and_button(): void
+    {
+        $this->batch->quantity_remaining = '13.2500';
+        $this->batch->save();
+
+        $this->actingAs($this->staff)
+            ->get(route('batches.index'))
+            ->assertOk()
+            ->assertSee('Remaining')
+            ->assertSee('13.25')
+            ->assertSee(route('allocations.create'));
+    }
+
+    public function test_an_auditor_does_not_see_the_issue_button(): void
+    {
+        $auditor = User::factory()->create(['role' => Role::Auditor]);
+
+        $this->actingAs($auditor)
+            ->get(route('batches.index'))
+            ->assertOk()
+            ->assertSee('LOT-PAGE')
+            ->assertDontSee(route('allocations.create'));
+    }
 }
