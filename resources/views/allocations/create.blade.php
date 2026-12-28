@@ -35,7 +35,20 @@
                     </select>
                     <x-input-error :messages="$errors->get('warehouse_id')" class="mt-2" />
                 </div>
-
+                <div>
+                    <x-input-label for="location_id" value="Storage location" />
+                    <select id="location_id" name="location_id" class="block mt-1 w-full border-gray-300 rounded-md shadow-sm">
+                        <option value="">Unassigned (not in a location)</option>
+                        @foreach ($warehouses as $w)
+                            <optgroup label="{{ $w->name }}">
+                                @foreach ($w->locations as $location)
+                                    <option value="{{ $location->id }}" @selected(old('location_id') == $location->id)>{{ $location->label() }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endforeach
+                    </select>
+                    <x-input-error :messages="$errors->get('location_id')" class="mt-2" />
+                </div>
                 <div>
                     <x-input-label for="quantity" value="Quantity to issue" />
                     <x-text-input id="quantity" type="number" step="1" min="1" name="quantity"

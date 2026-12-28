@@ -3,11 +3,10 @@
 namespace App\Http\Controllers\Inventory;
 
 use App\Http\Controllers\Controller;
+use App\Models\MasterData\Location;
 use App\Models\MasterData\Product;
 use App\Models\MasterData\Warehouse;
 use App\Services\AllocationService;
-use App\Services\StockAvailabilityCheckResult;
-use App\Services\StockAvailabilityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -17,17 +16,14 @@ use Illuminate\View\View;
 /** Feature 16: issue stock from batches chosen by FIFO or FEFO. */
 class AllocationController extends Controller
 {
-    public function __construct(
-        private readonly AllocationService $allocations,
-        private readonly StockAvailabilityService $availability,
-    ) {}
+    public function __construct(private readonly AllocationService $allocations) {}
 
-    /** The form: product, warehouse and quantity. */
+    /** The form: product, warehouse, location and quantity. */
     public function create(): View
     {
         return view('allocations.create', [
             'products' => Product::orderBy('name')->get(['id', 'sku', 'name', 'allocation_method']),
-            'warehouses' => Warehouse::where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'warehouses' => Warehouse::where('is_active', true)->with('locations')->orderBy('name')->get(['id', 'name']),
         ]);
     }
 
@@ -35,7 +31,8 @@ class AllocationController extends Controller
     public function preview(Request $request): View
     {
         return $this->orBackToForm(function () use ($request) {
-            $data = $request->validate($this->rules());
+            $data = $request->validate($this->rules($request), $this->messages());
+            $locationId = isset($data['location_id']) ? (int) $data['location_id'] : null;
             $product = Product::findOrFail($data['product_id']);
 
             $picks = $this->allocations->propose(
@@ -45,17 +42,17 @@ class AllocationController extends Controller
             );
 
             // Recording a batch does not add stock, so check that too.
-            $this->availability->ensureRequestIsAllowed(
-                productId: $product->id,
-                warehouseId: (int) $data['warehouse_id'],
-                requestType: StockAvailabilityCheckResult::REQUEST_TYPE_ISSUE,
-                requestedQuantity: (int) $data['quantity'],
-                lockForUpdate: false,
+            $this->allocations->ensureInStock(
+                $product,
+                (int) $data['warehouse_id'],
+                (int) $data['quantity'],
+                $locationId,
             );
 
             return view('allocations.preview', [
                 'product' => $product,
                 'warehouse' => Warehouse::findOrFail($data['warehouse_id']),
+                'location' => $locationId === null ? null : Location::findOrFail($locationId),
                 'quantity' => (int) $data['quantity'],
                 'notes' => $data['notes'] ?? null,
                 'picks' => $picks,
@@ -68,9 +65,9 @@ class AllocationController extends Controller
     public function store(Request $request): RedirectResponse
     {
         return $this->orBackToForm(function () use ($request) {
-            $data = $request->validate($this->rules() + [
+            $data = $request->validate($this->rules($request) + [
                 'code' => ['required', 'string'],
-            ]);
+            ], $this->messages());
             $product = Product::findOrFail($data['product_id']);
 
             $this->allocations->issue(
@@ -80,6 +77,7 @@ class AllocationController extends Controller
                 $request->user()->id,
                 $data['code'],
                 $data['notes'] ?? null,
+                isset($data['location_id']) ? (int) $data['location_id'] : null,
             );
 
             return redirect()
@@ -88,7 +86,7 @@ class AllocationController extends Controller
         });
     }
 
-    private function rules(): array
+    private function rules(Request $request): array
     {
         return [
             'product_id' => ['required', 'integer', 'exists:products,id'],
@@ -96,9 +94,18 @@ class AllocationController extends Controller
                 'required', 'integer',
                 Rule::exists('warehouses', 'id')->where('is_active', true),
             ],
+            'location_id' => [
+                'nullable', 'integer',
+                Rule::exists('locations', 'id')->where('warehouse_id', $request->input('warehouse_id')),
+            ],
             'quantity' => ['required', 'integer', 'min:1', 'max:99999999'],
             'notes' => ['nullable', 'string', 'max:1000'],
         ];
+    }
+
+    private function messages(): array
+    {
+        return ['location_id.exists' => 'Choose a location inside the selected warehouse.'];
     }
 
     /** Any error returns to the form, with a message and the typed values. */

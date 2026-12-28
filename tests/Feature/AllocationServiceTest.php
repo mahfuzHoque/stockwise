@@ -206,5 +206,41 @@ class AllocationServiceTest extends TestCase
         $this->assertSame(10.0, $this->remaining('LATE-EXPIRY'));
         $this->assertSame(30, StockLedger::stockOnHand($this->product->id, $this->warehouse->id));
     }
-    
+        public function test_stock_is_taken_only_from_the_chosen_location(): void
+    {
+        $user = User::factory()->create();
+        $location = \App\Models\MasterData\Location::create([
+            'warehouse_id' => $this->warehouse->id,
+            'zone' => 'A',
+            'rack' => '1',
+            'bin' => '1',
+        ]);
+
+        app(LedgerService::class)->post(
+            productId: $this->product->id,
+            warehouseId: $this->warehouse->id,
+            type: StockLedger::TYPE_RECEIPT,
+            quantity: 30,
+            referenceType: null,
+            referenceId: null,
+            userId: $user->id,
+            locationId: $location->id,
+        );
+
+        // All the stock is in a location, so nothing is unassigned.
+        try {
+            $this->issue(5, $user, $this->previewCode(5));
+            $this->fail('An unassigned issue should be refused.');
+        } catch (ValidationException) {
+            $this->assertSame(0, BatchAllocation::count());
+        }
+
+        app(AllocationService::class)->issue(
+            $this->product, $this->warehouse->id, 5, $user->id, $this->previewCode(5), null, $location->id,
+        );
+
+        $this->assertSame(25, StockLedger::stockAtLocation($this->product->id, $this->warehouse->id, $location->id));
+        $this->assertSame(5.0, $this->remaining('NO-EXPIRY'));
+    }
+
 }
