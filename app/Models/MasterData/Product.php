@@ -4,6 +4,7 @@ namespace App\Models\MasterData;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Product extends Model
 {
@@ -30,6 +31,12 @@ class Product extends Model
             'unit_cost' => 'decimal:4',
             'minimum_stock_level' => 'integer',
         ];
+    }
+
+    /** Suppliers that sell this product, with the agreed price on the pivot. */
+    public function suppliers(): BelongsToMany
+    {
+        return $this->belongsToMany(Supplier::class, 'supplier_products')->withPivot('agreed_price');
     }
 
     /**

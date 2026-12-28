@@ -5,6 +5,9 @@
                 Reorder Rules (Minimum Stock Levels)
             </h2>
             <div class="flex items-center gap-2">
+                <a href="{{ route('reorder-planning.index') }}">
+                    <x-secondary-button type="button">Reorder planning</x-secondary-button>
+                </a>
                 <a href="{{ route('alerts.index') }}">
                     <x-secondary-button type="button">Back to alerts</x-secondary-button>
                 </a>
@@ -30,6 +33,7 @@
                             <th class="px-4 py-3">Product</th>
                             <th class="px-4 py-3">Warehouse</th>
                             <th class="px-4 py-3 text-right">Minimum Level</th>
+                            <th class="px-4 py-3 text-right">Maximum Level</th>
                             <th class="px-4 py-3 text-right">Current Available</th>
                             <th class="px-4 py-3">Health</th>
                             @if ($canManage)<th class="px-4 py-3"></th>@endif
@@ -45,6 +49,7 @@
                                 </td>
                                 <td class="px-4 py-3">{{ $rule->warehouse->code }} &ndash; {{ $rule->warehouse->name }}</td>
                                 <td class="px-4 py-3 text-right">{{ $rule->min_level }}</td>
+                                <td class="px-4 py-3 text-right">{{ $rule->max_level ?? 'Not set' }}</td>
                                 <td class="px-4 py-3 text-right font-semibold {{ $isBreached ? 'text-red-600' : 'text-green-700' }}">
                                     {{ rtrim(rtrim(number_format($available, 4, '.', ','), '0'), '.') }}
                                 </td>
@@ -65,7 +70,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="{{ $canManage ? 6 : 5 }}" class="px-4 py-8 text-center text-gray-500">No reorder rules configured yet.</td>
+                                <td colspan="{{ $canManage ? 7 : 6 }}" class="px-4 py-8 text-center text-gray-500">No reorder rules configured yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
