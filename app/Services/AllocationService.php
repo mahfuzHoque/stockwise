@@ -3,7 +3,10 @@
 namespace App\Services;
 
 use App\Models\Inventory\Batch;
+use App\Models\Inventory\BatchAllocation;
+use App\Models\Inventory\StockLedger;
 use App\Models\MasterData\Product;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** Feature 16: chooses which batches a stock issue is taken from. */
@@ -11,6 +14,8 @@ class AllocationService
 {
     /** Quantities have 4 decimals, so we count in whole 1/10000 units. */
     private const UNIT_SCALE = 10000;
+
+    public function __construct(private readonly LedgerService $ledger) {}
 
     /**
      * Work out the batch picks for an issue. This saves nothing.
@@ -79,5 +84,85 @@ class AllocationService
         }
 
         return $picks;
+    }
+
+    /**
+     * A short code for a set of picks. It changes if any batch, quantity
+     * or remaining amount changes, so an old preview can be detected.
+     */
+    public function fingerprint(array $picks): string
+    {
+        $parts = array_map(fn (array $pick) => implode(':', [
+            $pick['batch']->id,
+            number_format($pick['quantity'], 4, '.', ''),
+            $pick['batch']->quantity_remaining,
+        ]), $picks);
+
+        return hash('sha256', implode('|', $parts));
+    }
+
+    /** Issue the stock using the picks the user saw in the preview. */
+    public function issue(
+        Product $product,
+        int $warehouseId,
+        int $quantity,
+        int $userId,
+        string $previewFingerprint,
+        ?string $notes = null,
+    ): StockLedger {
+        return DB::transaction(function () use (
+            $product, $warehouseId, $quantity, $userId, $previewFingerprint, $notes,
+        ) {
+            $picks = $this->propose($product, $warehouseId, $quantity, lockForUpdate: true);
+
+            if (! hash_equals($this->fingerprint($picks), $previewFingerprint)) {
+                throw ValidationException::withMessages([
+                    'quantity' => 'The batches changed since the preview. Please preview again.',
+                ]);
+            }
+
+            // This also checks the available stock and updates the balance.
+            $entry = $this->ledger->post(
+                productId: $product->id,
+                warehouseId: $warehouseId,
+                type: StockLedger::TYPE_ISSUE,
+                quantity: -$quantity,
+                referenceType: null,
+                referenceId: null,
+                userId: $userId,
+                notes: $notes,
+            );
+
+            $used = [];
+
+            foreach ($picks as $pick) {
+                $batch = $pick['batch'];
+
+                BatchAllocation::create([
+                    'stock_ledger_id' => $entry->id,
+                    'batch_id' => $batch->id,
+                    'quantity' => $pick['quantity'],
+                ]);
+
+                $left = (float) $batch->quantity_remaining - $pick['quantity'];
+                $batch->quantity_remaining = number_format($left, 4, '.', '');
+                $batch->save();
+
+                $used[$batch->lot_number] = $pick['quantity'];
+            }
+
+            AuditLogger::log(
+                'inventory', 'stock_issued', $entry,
+                null,
+                [
+                    'method' => $product->allocation_method,
+                    'quantity' => $quantity,
+                    'batches' => $used,
+                ],
+                "Issued {$quantity} of {$product->sku} from ".count($used).' batch(es)',
+            );
+
+            return $entry;
+        });
     }
 }

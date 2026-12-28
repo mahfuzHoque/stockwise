@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Inventory\Batch;
+use App\Models\Inventory\BatchAllocation;
+use App\Models\Inventory\StockLedger;
 use App\Models\MasterData\Product;
 use App\Models\MasterData\Warehouse;
+use App\Models\User;
 use App\Services\AllocationService;
+use App\Services\LedgerService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -108,5 +112,85 @@ class AllocationServiceTest extends TestCase
         $this->expectException(ValidationException::class);
 
         $this->picks(31);
+    }
+    
+    private function addStock(int $quantity, User $user): void
+    {
+        app(LedgerService::class)->post(
+            productId: $this->product->id,
+            warehouseId: $this->warehouse->id,
+            type: StockLedger::TYPE_RECEIPT,
+            quantity: $quantity,
+            referenceType: null,
+            referenceId: null,
+            userId: $user->id,
+        );
+    }
+
+    private function previewCode(int $quantity): string
+    {
+        $service = app(AllocationService::class);
+
+        return $service->fingerprint(
+            $service->propose($this->product, $this->warehouse->id, $quantity)
+        );
+    }
+
+    private function issue(int $quantity, User $user, string $code): StockLedger
+    {
+        return app(AllocationService::class)
+            ->issue($this->product, $this->warehouse->id, $quantity, $user->id, $code);
+    }
+
+    private function remaining(string $lot): float
+    {
+        return (float) Batch::where('lot_number', $lot)->firstOrFail()->quantity_remaining;
+    }
+
+    public function test_issue_reduces_batches_and_records_what_was_used(): void
+    {
+        $user = User::factory()->create();
+        $this->addStock(30, $user);
+
+        $entry = $this->issue(15, $user, $this->previewCode(15));
+
+        $this->assertSame(-15, $entry->quantity);
+        $this->assertSame(0.0, $this->remaining('NO-EXPIRY'));
+        $this->assertSame(5.0, $this->remaining('LATE-EXPIRY'));
+        $this->assertSame(10.0, $this->remaining('EARLY-EXPIRY'));
+        $this->assertSame(2, BatchAllocation::where('stock_ledger_id', $entry->id)->count());
+        $this->assertSame(15, StockLedger::stockOnHand($this->product->id, $this->warehouse->id));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'stock_issued']);
+    }
+
+    public function test_the_same_preview_cannot_be_confirmed_twice(): void
+    {
+        $user = User::factory()->create();
+        $this->addStock(30, $user);
+        $code = $this->previewCode(5);
+
+        $this->issue(5, $user, $code);
+
+        try {
+            $this->issue(5, $user, $code);
+            $this->fail('The second confirm should be refused.');
+        } catch (ValidationException) {
+            $this->assertSame(5.0, $this->remaining('NO-EXPIRY'));
+            $this->assertSame(1, BatchAllocation::count());
+        }
+    }
+
+    public function test_nothing_changes_when_available_stock_is_too_low(): void
+    {
+        $user = User::factory()->create();
+        $this->addStock(10, $user);
+
+        try {
+            $this->issue(25, $user, $this->previewCode(25));
+            $this->fail('The issue should be refused.');
+        } catch (ValidationException) {
+            $this->assertSame(10.0, $this->remaining('NO-EXPIRY'));
+            $this->assertSame(0, BatchAllocation::count());
+        }
     }
 }
