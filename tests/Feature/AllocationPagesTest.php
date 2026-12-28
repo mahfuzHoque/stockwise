@@ -1,0 +1,151 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Role;
+use App\Models\Inventory\Batch;
+use App\Models\Inventory\BatchAllocation;
+use App\Models\Inventory\StockLedger;
+use App\Models\MasterData\Product;
+use App\Models\MasterData\Warehouse;
+use App\Models\User;
+use App\Services\LedgerService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AllocationPagesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $staff;
+
+    private Product $product;
+
+    private Warehouse $warehouse;
+
+    private Batch $batch;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->withoutVite();
+
+        $this->staff = User::factory()->create(['role' => Role::WarehouseStaff]);
+
+        $this->product = Product::create([
+            'sku' => 'PAGE-001',
+            'name' => 'Page Product',
+            'category' => 'Test',
+            'unit_of_measure' => 'pcs',
+            'unit_cost' => 10,
+            'minimum_stock_level' => 0,
+            'status' => Product::STATUS_ACTIVE,
+        ]);
+
+        $this->warehouse = Warehouse::create([
+            'code' => 'WH-PAGE',
+            'name' => 'Page Warehouse',
+            'is_active' => true,
+        ]);
+
+        $this->batch = Batch::create([
+            'product_id' => $this->product->id,
+            'warehouse_id' => $this->warehouse->id,
+            'lot_number' => 'LOT-PAGE',
+            'received_date' => today()->subDays(5),
+            'expiry_date' => null,
+            'quantity_received' => 20,
+            'status' => Batch::STATUS_ACTIVE,
+        ]);
+
+        app(LedgerService::class)->post(
+            productId: $this->product->id,
+            warehouseId: $this->warehouse->id,
+            type: StockLedger::TYPE_RECEIPT,
+            quantity: 20,
+            referenceType: null,
+            referenceId: null,
+            userId: $this->staff->id,
+        );
+    }
+
+    private function formData(int $quantity): array
+    {
+        return [
+            'product_id' => $this->product->id,
+            'warehouse_id' => $this->warehouse->id,
+            'quantity' => $quantity,
+        ];
+    }
+
+    private function remaining(): float
+    {
+        return (float) $this->batch->fresh()->quantity_remaining;
+    }
+
+    public function test_staff_can_open_the_form(): void
+    {
+        $this->actingAs($this->staff)
+            ->get(route('allocations.create'))
+            ->assertOk()
+            ->assertSee('PAGE-001')
+            ->assertSee('Preview batches');
+    }
+
+    public function test_preview_shows_the_batches_and_saves_nothing(): void
+    {
+        $this->actingAs($this->staff)
+            ->get(route('allocations.preview', $this->formData(8)))
+            ->assertOk()
+            ->assertSee('LOT-PAGE')
+            ->assertSee('Confirm and issue');
+
+        $this->assertSame(20.0, $this->remaining());
+        $this->assertSame(0, BatchAllocation::count());
+    }
+
+    public function test_confirming_the_preview_issues_the_stock(): void
+    {
+        $this->actingAs($this->staff);
+
+        $code = $this->get(route('allocations.preview', $this->formData(8)))->viewData('code');
+
+        $this->post(route('allocations.store'), $this->formData(8) + ['code' => $code])
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('batches.index', ['product_id' => $this->product->id]));
+
+        $this->assertSame(12.0, $this->remaining());
+        $this->assertSame(1, BatchAllocation::count());
+    }
+
+    public function test_an_old_preview_code_is_refused(): void
+    {
+        $this->actingAs($this->staff)
+            ->post(route('allocations.store'), $this->formData(8) + ['code' => 'old-code'])
+            ->assertRedirect(route('allocations.create'))
+            ->assertSessionHasErrors('quantity');
+
+        $this->assertSame(20.0, $this->remaining());
+    }
+
+    public function test_too_large_a_quantity_returns_to_the_form(): void
+    {
+        $this->actingAs($this->staff)
+            ->get(route('allocations.preview', $this->formData(21)))
+            ->assertRedirect(route('allocations.create'))
+            ->assertSessionHasErrors('quantity');
+    }
+
+    public function test_an_auditor_cannot_issue_stock(): void
+    {
+        $auditor = User::factory()->create(['role' => Role::Auditor]);
+
+        $this->actingAs($auditor)->get(route('allocations.create'))->assertForbidden();
+        $this->actingAs($auditor)
+            ->post(route('allocations.store'), $this->formData(8) + ['code' => 'x'])
+            ->assertForbidden();
+
+        $this->assertSame(20.0, $this->remaining());
+    }
+}
