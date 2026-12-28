@@ -59,7 +59,7 @@ class BatchController extends Controller
             ],
             'received_date'     => ['required', 'date'],
             'expiry_date'       => ['nullable', 'date', 'after_or_equal:received_date'],
-            'quantity_received' => ['required', 'numeric', 'gt:0'],
+            'quantity_received' => ['required', 'integer', 'min:1', 'max:99999999'],
             'notes'             => ['nullable', 'string', 'max:1000'],
         ], [
             'lot_number.unique' => 'This lot number already exists for that product in that warehouse.',

@@ -14,6 +14,17 @@ class Product extends Model
 
     public const STATUS_DISCONTINUED = 'discontinued';
 
+    /** Oldest received batch is issued first. */
+    public const ALLOCATION_FIFO = 'fifo';
+
+    /** Batch with the earliest expiry date is issued first. */
+    public const ALLOCATION_FEFO = 'fefo';
+
+    /** New products use FIFO unless another method is chosen. */
+    protected $attributes = [
+        'allocation_method' => self::ALLOCATION_FIFO,
+    ];
+
     protected $fillable = [
         'sku',
         'name',
@@ -23,6 +34,7 @@ class Product extends Model
         'unit_cost',
         'minimum_stock_level',
         'status',
+        'allocation_method',
     ];
 
     protected function casts(): array

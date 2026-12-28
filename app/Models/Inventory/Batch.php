@@ -32,7 +32,18 @@ class Batch extends Model
             'received_date' => 'date',
             'expiry_date' => 'date',
             'quantity_received' => 'decimal:4',
+            'quantity_remaining' => 'decimal:4',
         ];
+    }
+
+    /** A new batch starts out full: nothing has been issued from it yet. */
+    protected static function booted(): void
+    {
+        static::creating(function (Batch $batch) {
+            if ($batch->quantity_remaining === null) {
+                $batch->quantity_remaining = $batch->quantity_received;
+            }
+        });
     }
 
     public function product(): BelongsTo

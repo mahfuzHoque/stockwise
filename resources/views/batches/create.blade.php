@@ -54,7 +54,7 @@
 
                 <div>
                     <x-input-label for="quantity_received" value="Quantity received" />
-                    <x-text-input id="quantity_received" type="number" step="0.0001" min="0" name="quantity_received"
+                    <x-text-input id="quantity_received" type="number" step="1" min="1" name="quantity_received"
                                   class="block mt-1 w-full" :value="old('quantity_received')" required />
                     <x-input-error :messages="$errors->get('quantity_received')" class="mt-2" />
                 </div>

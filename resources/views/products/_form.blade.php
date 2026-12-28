@@ -76,6 +76,22 @@
         <x-input-error :messages="$errors->get('status')" class="mt-2" />
     </div>
 
+    <div>
+        <x-input-label for="allocation_method" value="Batch Allocation Method" />
+        <select id="allocation_method" name="allocation_method"
+            class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+            required>
+            @foreach (['fifo' => 'FIFO - oldest received first', 'fefo' => 'FEFO - earliest expiry first'] as $value => $label)
+                <option value="{{ $value }}"
+                    @selected(old('allocation_method', $product?->allocation_method ?? 'fifo') === $value)>
+                    {{ $label }}
+                </option>
+            @endforeach
+        </select>
+        <x-input-error :messages="$errors->get('allocation_method')" class="mt-2" />
+    </div>
+
+
 
     <div class="md:col-span-2">
         <x-input-label for="description" value="Description" />

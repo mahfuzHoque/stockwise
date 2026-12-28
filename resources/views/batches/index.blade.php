@@ -5,10 +5,16 @@
                 {{ __('Batches & Expiry') }}
             </h2>
             @if (auth()->user()->hasRole('admin', 'warehouse_staff'))
-                <a href="{{ route('batches.create') }}"
-                   class="inline-flex items-center px-4 py-2 bg-gray-800 text-white text-xs font-semibold uppercase tracking-widest rounded-md hover:bg-gray-700">
-                    Record batch
-                </a>
+                <div class="flex gap-2">
+                    <a href="{{ route('allocations.create') }}"
+                       class="inline-flex items-center px-4 py-2 bg-gray-800 text-white text-xs font-semibold uppercase tracking-widest rounded-md hover:bg-gray-700">
+                        Issue stock
+                    </a>
+                    <a href="{{ route('batches.create') }}"
+                       class="inline-flex items-center px-4 py-2 bg-gray-800 text-white text-xs font-semibold uppercase tracking-widest rounded-md hover:bg-gray-700">
+                        Record batch
+                    </a>
+                </div>
             @endif
         </div>
     </x-slot>
@@ -65,6 +71,7 @@
                             <th class="px-4 py-3">Received</th>
                             <th class="px-4 py-3">Expiry</th>
                             <th class="px-4 py-3 text-right">Qty received</th>
+                            <th class="px-4 py-3 text-right">Remaining</th>
                             <th class="px-4 py-3">Status</th>
                             <th class="px-4 py-3"></th>
                         </tr>
@@ -86,6 +93,7 @@
                                 <td class="px-4 py-3 whitespace-nowrap">{{ $batch->received_date->format('Y-m-d') }}</td>
                                 <td class="px-4 py-3 whitespace-nowrap">{{ $batch->expiry_date?->format('Y-m-d') ?? 'No expiry' }}</td>
                                 <td class="px-4 py-3 text-right">{{ rtrim(rtrim($batch->quantity_received, '0'), '.') }}</td>
+                                <td class="px-4 py-3 text-right">{{ (float) $batch->quantity_remaining }}</td>
                                 <td class="px-4 py-3">
                                     <span class="px-2 py-1 rounded-full text-xs font-medium {{ $badge }}">
                                         {{ ucfirst(str_replace('_', ' ', $batch->status)) }}
@@ -109,7 +117,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="8" class="px-4 py-6 text-center text-gray-500">No batches recorded yet.</td>
+                                <td colspan="9" class="px-4 py-6 text-center text-gray-500">No batches recorded yet.</td>
                             </tr>
                         @endforelse
                     </tbody>

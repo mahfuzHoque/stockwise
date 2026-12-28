@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\Inventory\Batch;
+use App\Models\Inventory\BatchAllocation;
 use App\Models\Inventory\StockBalance;
 use App\Models\Inventory\StockLedger;
 use Illuminate\Support\Facades\DB;
@@ -101,6 +103,20 @@ class LedgerService
                 'recorded_at' => now(),
             ]);
 
+
+            // Feature 16: give the quantities back to the batches they came from.
+            $allocations = BatchAllocation::where('stock_ledger_id', $original->id)
+                ->orderBy('batch_id')
+                ->get();
+
+            foreach ($allocations as $allocation) {
+                $batch = Batch::whereKey($allocation->batch_id)->lockForUpdate()->firstOrFail();
+                $restored = (float) $batch->quantity_remaining + (float) $allocation->quantity;
+                $batch->quantity_remaining = number_format($restored, 4, '.', '');
+                $batch->save();
+            }
+
+            
             $this->applyToStockBalance($original->product_id, $original->warehouse_id, $original->quantity * -1);
 
             $this->alerts->evaluate($original->product_id, $original->warehouse_id);
