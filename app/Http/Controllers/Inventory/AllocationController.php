@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\MasterData\Product;
 use App\Models\MasterData\Warehouse;
 use App\Services\AllocationService;
+use App\Services\StockAvailabilityCheckResult;
+use App\Services\StockAvailabilityService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,7 +17,10 @@ use Illuminate\View\View;
 /** Feature 16: issue stock from batches chosen by FIFO or FEFO. */
 class AllocationController extends Controller
 {
-    public function __construct(private readonly AllocationService $allocations) {}
+    public function __construct(
+        private readonly AllocationService $allocations,
+        private readonly StockAvailabilityService $availability,
+    ) {}
 
     /** The form: product, warehouse and quantity. */
     public function create(): View
@@ -37,6 +42,15 @@ class AllocationController extends Controller
                 $product,
                 (int) $data['warehouse_id'],
                 (int) $data['quantity'],
+            );
+
+            // Recording a batch does not add stock, so check that too.
+            $this->availability->ensureRequestIsAllowed(
+                productId: $product->id,
+                warehouseId: (int) $data['warehouse_id'],
+                requestType: StockAvailabilityCheckResult::REQUEST_TYPE_ISSUE,
+                requestedQuantity: (int) $data['quantity'],
+                lockForUpdate: false,
             );
 
             return view('allocations.preview', [

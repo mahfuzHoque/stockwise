@@ -227,4 +227,22 @@ class AllocationPagesTest extends TestCase
 
         $this->assertDatabaseMissing('batches', ['lot_number' => 'LOT-DECIMAL']);
     }
+    
+    public function test_preview_is_refused_when_available_stock_is_too_low(): void
+    {
+        // Batches now hold 40, but only 20 are in stock.
+        Batch::create([
+            'product_id' => $this->product->id,
+            'warehouse_id' => $this->warehouse->id,
+            'lot_number' => 'LOT-NO-STOCK',
+            'received_date' => today(),
+            'quantity_received' => 20,
+            'status' => Batch::STATUS_ACTIVE,
+        ]);
+
+        $this->actingAs($this->staff)
+            ->get(route('allocations.preview', $this->formData(25)))
+            ->assertRedirect(route('allocations.create'))
+            ->assertSessionHasErrors('quantity');
+    }
 }
