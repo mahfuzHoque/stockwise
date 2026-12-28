@@ -172,4 +172,44 @@ class AllocationPagesTest extends TestCase
             ->assertSee('LOT-PAGE')
             ->assertDontSee(route('allocations.create'));
     }
+    
+    private function productFields(string $sku, string $method): array
+    {
+        return [
+            'sku' => $sku,
+            'name' => 'Page Product',
+            'category' => 'Test',
+            'unit_of_measure' => 'pcs',
+            'unit_cost' => 10,
+            'minimum_stock_level' => 0,
+            'status' => 'active',
+            'allocation_method' => $method,
+        ];
+    }
+
+    public function test_the_allocation_method_is_saved_on_create_and_edit(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => Role::Admin]));
+
+        $this->post(route('products.store'), $this->productFields('PAGE-002', 'fefo'))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('fefo', Product::where('sku', 'PAGE-002')->firstOrFail()->allocation_method);
+
+        $this->get(route('products.edit', $this->product))
+            ->assertOk()
+            ->assertSee('Batch Allocation Method');
+
+        $this->put(route('products.update', $this->product), $this->productFields('PAGE-001', 'fefo'))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('fefo', $this->product->fresh()->allocation_method);
+    }
+
+    public function test_an_unknown_allocation_method_is_rejected(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => Role::Admin]))
+            ->put(route('products.update', $this->product), $this->productFields('PAGE-001', 'lifo'))
+            ->assertSessionHasErrors('allocation_method');
+
+        $this->assertSame('fifo', $this->product->fresh()->allocation_method);
+    }
 }

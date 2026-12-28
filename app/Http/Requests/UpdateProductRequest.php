@@ -44,6 +44,7 @@ class UpdateProductRequest extends FormRequest
                 'min:0',
                 'max:99999999.9999',
             ],
+            'allocation_method' => ['sometimes', 'required', Rule::in(['fifo', 'fefo'])],
             'minimum_stock_level' => ['required', 'integer', 'min:0'],
 
         ];
