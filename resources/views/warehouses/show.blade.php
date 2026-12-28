@@ -98,8 +98,8 @@
 
                             <input type="number"
                                    name="quantity"
-                                   min="0.0001"
-                                   step="0.0001"
+                                   min="1"
+                                   step="1"
                                    required
                                    value="{{ old('quantity') }}"
                                    class="w-full rounded-md border-gray-300">
