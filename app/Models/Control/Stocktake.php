@@ -61,7 +61,12 @@ class Stocktake extends Model
     {
         return $this->hasMany(StocktakeLine::class);
     }
-
+    /** Feature 18: requests to correct stock after this count. */
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(Adjustment::class);
+    }
+    
     public function isOpen(): bool
     {
         return $this->status === self::STATUS_OPEN;
