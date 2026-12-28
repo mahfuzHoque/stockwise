@@ -10,6 +10,7 @@
             <div class="bg-white shadow sm:rounded-lg p-6 text-sm text-gray-700 space-y-1">
                 <p><span class="font-medium">Product:</span> {{ $product->sku }} - {{ $product->name }}</p>
                 <p><span class="font-medium">Warehouse:</span> {{ $warehouse->name }}</p>
+                <p><span class="font-medium">Storage location:</span> {{ $location?->label() ?? 'Unassigned' }}</p>
                 <p><span class="font-medium">Quantity to issue:</span> {{ $quantity }} {{ $product->unit_of_measure }}</p>
                 <p>
                     <span class="font-medium">Method:</span>
@@ -53,6 +54,7 @@
                 @csrf
                 <input type="hidden" name="product_id" value="{{ $product->id }}">
                 <input type="hidden" name="warehouse_id" value="{{ $warehouse->id }}">
+                <input type="hidden" name="location_id" value="{{ $location?->id }}">
                 <input type="hidden" name="quantity" value="{{ $quantity }}">
                 <input type="hidden" name="notes" value="{{ $notes }}">
                 <input type="hidden" name="code" value="{{ $code }}">

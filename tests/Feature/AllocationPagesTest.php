@@ -245,4 +245,42 @@ class AllocationPagesTest extends TestCase
             ->assertRedirect(route('allocations.create'))
             ->assertSessionHasErrors('quantity');
     }
+        public function test_stock_can_be_issued_from_a_chosen_location(): void
+    {
+        $location = \App\Models\MasterData\Location::create([
+            'warehouse_id' => $this->warehouse->id,
+            'zone' => 'A',
+            'rack' => '1',
+            'bin' => '1',
+        ]);
+
+        app(LedgerService::class)->post(
+            productId: $this->product->id,
+            warehouseId: $this->warehouse->id,
+            type: StockLedger::TYPE_RECEIPT,
+            quantity: 6,
+            referenceType: null,
+            referenceId: null,
+            userId: $this->staff->id,
+            locationId: $location->id,
+        );
+
+        $this->actingAs($this->staff);
+
+        // The location holds 6, so 7 is refused.
+        $this->get(route('allocations.preview', $this->formData(7) + ['location_id' => $location->id]))
+            ->assertRedirect(route('allocations.create'))
+            ->assertSessionHasErrors('location_id');
+
+        $form = $this->formData(5) + ['location_id' => $location->id];
+        $preview = $this->get(route('allocations.preview', $form))
+            ->assertOk()
+            ->assertSee('A / 1 / 1');
+
+        $this->post(route('allocations.store'), $form + ['code' => $preview->viewData('code')])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, StockLedger::stockAtLocation($this->product->id, $this->warehouse->id, $location->id));
+        $this->assertSame(20, StockLedger::stockAtLocation($this->product->id, $this->warehouse->id, null));
+    }
 }
