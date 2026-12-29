@@ -11,8 +11,9 @@ use App\Http\Controllers\MasterData\WarehouseController;
 use App\Http\Controllers\Inventory\InventoryController;
 use App\Http\Controllers\Inventory\TransferController;
 
+// No separate home page: signed-in users go to the dashboard, everyone else to login.
 Route::get('/', function () {
-    return view('welcome');
+    return redirect()->route(auth()->check() ? 'dashboard' : 'login');
 });
 
 Route::get('/dashboard', [DashboardController::class, 'index'])
