@@ -37,6 +37,10 @@ class ReceivePurchaseOrderRequest extends FormRequest
             'quarantined.*' => ['bail', 'required', 'integer', 'min:1', 'max:99999999'],
             'reasons' => ['sometimes', 'array'],
             'reasons.*' => ['nullable', 'string', 'max:1000'],
+            'lots' => ['sometimes', 'array'],
+            'lots.*' => ['nullable', 'required_with:expiries.*', 'string', 'max:100'],
+            'expiries' => ['sometimes', 'array'],
+            'expiries.*' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:today'],
         ];
     }
 
@@ -45,6 +49,8 @@ class ReceivePurchaseOrderRequest extends FormRequest
         $messages = [
             'delivery_reference.not_regex' => 'References starting with QC- are reserved for quarantine releases.',
             'quantities.required_without_all' => 'Enter accepted, rejected or quarantined units for at least one line.',
+            'lots.*.required_with' => 'Enter the lot number for every line that has an expiry date.',
+            'expiries.*.after_or_equal' => 'These goods have expired. Reject them and leave the expiry date blank.',
         ];
         foreach (self::QUANTITY_FIELDS as $field) {
             $messages["{$field}.*.integer"] = 'Units must be whole numbers.';

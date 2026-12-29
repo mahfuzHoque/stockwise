@@ -15,6 +15,7 @@
             <div>
                 <h3 class="text-lg font-semibold">{{ $order->supplier->name }} · {{ $order->warehouse->name }}</h3>
                 <p class="mt-1 text-gray-600">Inspect the delivery and split each line. Accepted units go into stock immediately. Rejected units never do, and quarantined units wait for a decision on the Inspections page. Leave undelivered items blank.</p>
+                <p class="mt-2 text-gray-600">Enter the lot number and expiry date from the box to record the batch. Leave the lot number blank if the product has none.</p>
                 <p class="mt-2 text-gray-700">Over-delivery tolerance <strong>{{ $order->tolerance_percent }}%</strong> per product across all deliveries. Extra units are rounded down.</p>
             </div>
             <div>
@@ -34,6 +35,8 @@
                             <th class="p-3">Accepted now</th>
                             <th class="p-3">Rejected now</th>
                             <th class="p-3">Quarantined now</th>
+                            <th class="p-3 text-left">Lot number</th>
+                            <th class="p-3 text-left">Expiry date</th>
                             <th class="p-3 text-left">Reason</th>
                         </tr>
                     </thead>
@@ -67,6 +70,18 @@
                                     @if ($allowance > 0)
                                         <x-text-input type="number" name="quarantined[{{ $item->id }}]" min="1" step="1"
                                             aria-label="Quarantined units of {{ $item->product->sku }}" class="w-24 text-right text-sm" :value="old('quarantined.'.$item->id)" />
+                                    @endif
+                                </td>
+                                <td class="p-3 text-left">
+                                    @if ($allowance > 0)
+                                        <x-text-input name="lots[{{ $item->id }}]" maxlength="100"
+                                            aria-label="Lot number of {{ $item->product->sku }}" class="w-36 text-sm" :value="old('lots.'.$item->id)" />
+                                    @endif
+                                </td>
+                                <td class="p-3 text-left">
+                                    @if ($allowance > 0)
+                                        <x-text-input type="date" name="expiries[{{ $item->id }}]"
+                                            aria-label="Expiry date of {{ $item->product->sku }}" class="w-40 text-sm" :value="old('expiries.'.$item->id)" />
                                     @endif
                                 </td>
                                 <td class="p-3 text-left">

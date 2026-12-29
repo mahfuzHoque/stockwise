@@ -18,7 +18,10 @@ use RuntimeException;
 
 class PurchaseOrderFulfillmentService
 {
-    public function __construct(private readonly LedgerService $ledger) {}
+        public function __construct(
+        private readonly LedgerService $ledger,
+        private readonly BatchReceivingService $batches,
+    ) {}
 
     public function cancel(PurchaseOrder $order, User $user, string $reason): void
     {
@@ -137,10 +140,12 @@ class PurchaseOrderFulfillmentService
         array $rejected = [],
         array $quarantined = [],
         array $reasons = [],
+        array $lots = [],
+        array $expiries = [],
     ): Receiving {
         abort_unless($user->canManageLedger(), 403);
 
-        return DB::transaction(function () use ($order, $user, $reference, $quantities, $rejected, $quarantined, $reasons) {
+        return DB::transaction(function () use ($order, $user, $reference, $quantities, $rejected, $quarantined, $reasons, $lots, $expiries) {
             // Receipt, cancellation and closure always lock the same parent first.
             $locked = PurchaseOrder::lockForUpdate()->findOrFail($order->id);
             if (! $locked->readyForDelivery()) {
@@ -169,6 +174,8 @@ class PurchaseOrderFulfillmentService
                 $refused = (int) ($rejected[$line->id] ?? 0);
                 $held = (int) ($quarantined[$line->id] ?? 0);
                 $reason = trim((string) ($reasons[$line->id] ?? ''));
+                $lot = trim((string) ($lots[$line->id] ?? '')) ?: null;
+                $expiry = $lot === null ? null : ($expiries[$line->id] ?? null);                
 
                 // Quarantined units may still be accepted, so they use up the
                 // allowance too. Rejected units do not: the supplier still owes them.
@@ -185,7 +192,7 @@ class PurchaseOrderFulfillmentService
                 }
 
                 if ($accepted > 0) {
-                    $this->postAcceptedUnits($receipt, $locked, $line, $accepted, $user, "PO-{$locked->id} delivery {$reference}");
+                    $this->postAcceptedUnits($receipt, $locked, $line, $accepted, $user, "PO-{$locked->id} delivery {$reference}", $lot, $expiry);
                 }
 
                 $inspection = $receipt->inspections()->create([
@@ -195,6 +202,8 @@ class PurchaseOrderFulfillmentService
                     'rejected_quantity' => $refused,
                     'quarantined_quantity' => $held,
                     'reason' => $reason ?: null,
+                    'lot_number' => $lot,
+                    'expiry_date' => $expiry,                    
                 ]);
                 AuditLogger::log(
                     'procurement', 'inspected', $inspection, null,
@@ -231,7 +240,7 @@ class PurchaseOrderFulfillmentService
             if ($release > 0) {
                 $this->requireActiveWarehouse($order);
                 $receipt = $this->createReceipt($order, $user, "QC-{$locked->id}");
-                $this->postAcceptedUnits($receipt, $order, $locked->orderItem, $release, $user, "PO-{$order->id} released from quarantine");
+                $this->postAcceptedUnits($receipt, $order, $locked->orderItem, $release, $user, "PO-{$order->id} released from quarantine", $locked->lot_number, $locked->expiry_date?->format('Y-m-d'));
                 $locked->released_receiving_id = $receipt->id;
             }
 
@@ -282,6 +291,8 @@ class PurchaseOrderFulfillmentService
         int $quantity,
         User $user,
         string $notes,
+        ?string $lotNumber = null,
+        ?string $expiryDate = null,
     ): void {
         $balance = StockBalance::where('warehouse_id', $order->warehouse_id)
             ->where('product_id', $line->product_id)->lockForUpdate()->first();
@@ -307,6 +318,11 @@ class PurchaseOrderFulfillmentService
         $item->stock_ledger_id = $entry->id;
         if (! $receipt->items()->save($item)) {
             throw new RuntimeException('The receipt line could not be saved.');
+        }
+        
+        // Feature 15: record the batch for units that came with a lot number.
+        if ($lotNumber !== null) {
+            $this->batches->record($entry, $lotNumber, $expiryDate, "PO-{$order->id}");
         }
     }
 
