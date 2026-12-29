@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Observers\AuditObserver;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +20,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Feature 23: log every change to these records.
+        foreach (array_keys(AuditObserver::MODULES) as $model) {
+            $model::observe(AuditObserver::class);
+        }
     }
 }
