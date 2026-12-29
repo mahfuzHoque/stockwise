@@ -21,6 +21,8 @@ class Inspection extends Model
         'rejected_quantity',
         'quarantined_quantity',
         'reason',
+        'lot_number',
+        'expiry_date',
     ];
 
     protected function casts(): array
@@ -31,6 +33,7 @@ class Inspection extends Model
             'quarantined_quantity' => 'integer',
             'released_quantity' => 'integer',
             'resolved_at' => 'datetime',
+            'expiry_date' => 'date',
         ];
     }
 

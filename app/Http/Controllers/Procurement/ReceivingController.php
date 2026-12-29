@@ -49,6 +49,8 @@ class ReceivingController extends Controller
             $data['rejected'] ?? [],
             $data['quarantined'] ?? [],
             $data['reasons'] ?? [],
+            $data['lots'] ?? [],
+            $data['expiries'] ?? [],
         );
 
         return to_route('receiving.index')
