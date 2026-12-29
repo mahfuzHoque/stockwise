@@ -9,12 +9,15 @@ use App\Models\MasterData\Warehouse;
 use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Validation\Rule;
 
 class BatchController extends Controller
 {
     public function index(Request $request)
     {
+        // Dates pass even when nobody runs the daily job, so check them now.
+        Artisan::call('batches:refresh-status');
         $batches = Batch::query()
             ->with(['product', 'warehouse'])
             ->when($request->filled('product_id'), fn ($q) => $q->where('product_id', $request->product_id))
