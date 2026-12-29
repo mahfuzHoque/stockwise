@@ -176,4 +176,28 @@ class AdjustmentPagesTest extends TestCase
             ->assertRedirect(route('stocktakes.show', $open))
             ->assertSessionHasErrors('adjustment');
     }
+    public function test_counts_and_adjustments_have_a_document_number_in_the_audit_log(): void
+    {
+        $adjustment = $this->submitAs($this->staff);
+
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'stocktake_completed',
+            'document_ref' => "COUNT-{$this->stocktake->id}",
+        ]);
+        $this->assertDatabaseHas('audit_logs', [
+            'action' => 'adjustment_submitted',
+            'document_ref' => "ADJ-{$adjustment->id}",
+        ]);
+    }
+
+    public function test_opening_the_batches_page_updates_an_expired_batch(): void
+    {
+        $batch = Batch::sole();
+        $batch->update(['expiry_date' => today()->subDay()]);
+        $this->assertSame(Batch::STATUS_ACTIVE, $batch->fresh()->status);
+
+        $this->actingAs($this->staff)->get(route('batches.index'))->assertOk();
+
+        $this->assertSame(Batch::STATUS_EXPIRED, $batch->fresh()->status);
+    }
 }
